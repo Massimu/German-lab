@@ -1,24 +1,33 @@
 # Deutsch AI Lernstudio
 
-A static, mobile-friendly German learning studio for A1–C2. Includes vocabulary, grammar, flashcards, exercises, progress tracking and an optional local AI tutor.
+A mobile-first German learning PWA for GitHub Pages. The learning databases and application are versioned in this repository. No server, API subscription, or OpenAI token is required.
 
 ## Use
 
-Open the GitHub Pages site in Chrome on Android. Select **KI Tutor**, then **Modell herunterladen und starten**. The app downloads Qwen 2.5 0.5B (8-bit, approximately 512 MB for the ONNX weights) and the Transformers.js runtime after you press the button. Inference runs on the device using CPU/WebAssembly. The initial download requires internet. Browser caches may be evicted, and the runtime is fetched from jsDelivr, so fully offline use is not guaranteed. The model can be slow or fail on devices with limited memory. No API key, paid inference, or OpenAI tokens are needed.
+Open the Pages site in Chrome on Android. Choose a level and explore words, grammar, training and progress. Under **KI Tutor**, press **Modell herunterladen und starten**. The app downloads Qwen 2.5 0.5B Instruct (8-bit, about 512 MB of model weights) and Transformers.js. Inference runs locally on the device using WebAssembly. Model download requires internet, sufficient storage and memory. Browser caches may be evicted. The app's regular exercises work offline after its service worker has cached them. AI offline reuse is not guaranteed. The model can be slow or produce incorrect corrections.
 
-Progress is saved in this browser's local storage. Use **Fortschritt** to export or import a backup. Text entered into the tutor is processed locally. Download hosts receive ordinary connection information.
+## Progress and backups
 
-## Publish with GitHub Pages
+Progress is stored in this browser. **Fortschritt** offers JSON export/import and an optional encrypted GitHub backup. Personal progress is never committed automatically.
 
-In repository Settings → Pages, select **Deploy from a branch**, then **main** and **/(root)**. Save. The site should appear at the URL shown in Pages settings once deployment completes.
+For GitHub backup:
 
-GitHub Pages is publicly accessible by default. This repository contains only the general learning studio. Keep copyrighted workbook material and personal backups out of this public repository.
+1. Create a separate **private** GitHub repository with an initial README.
+2. Create a fine-grained GitHub personal access token limited to that repository, with **Contents: read and write** permission.
+3. In Fortschritt enter the private repository name, token and a strong backup password (12+ characters). Press **Verschlüsselt sichern**.
+4. To restore on another device, enter the same repository, token and password and press **Backup wiederherstellen**. Confirm replacement.
+
+The app checks that the target repository is private before reading or writing. Backups are encrypted locally with AES-256-GCM and PBKDF2-SHA256 (600,000 iterations). The token and password are held only in the current page and cleared after the operation. Keep the password safe. Git history retains earlier encrypted revisions. A leaked token can access the backup repository, so use a narrowly scoped, expiring token and revoke it when no longer needed. Plain JSON exports contain readable progress.
+
+## Development
+
+Serve the repository over localhost, for example `python3 -m http.server 8000`, then open `http://localhost:8000`. Run `node --test tests/*.test.cjs` with Node.js 20+. On release, increment the service-worker cache version in `sw.js` whenever cached files change.
+
+GitHub Pages is publicly accessible from this public repository. Keep copyrighted workbook material and personal backups outside it. Pages settings should use the main branch and root.
 
 ## Content and licenses
 
-- Vocabulary: extracted and adapted from [Apertium English–German](https://github.com/apertium/apertium-eng-deu), GPL-3.0-or-later. The extraction script is `build_vocab.py`. The app includes the GPLv3 license text.
-- Frequency ranks: [FrequencyWords by Hermit Dave](https://github.com/hermitdave/FrequencyWords), based on OpenSubtitles, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The data was filtered, deduplicated and divided into six frequency bands. The bands are approximate, not certified CEFR lists.
-- Original lessons, exercises and application code are GPL-3.0-or-later. Grammar coverage is selective.
-- AI: [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B), Apache 2.0, with [ONNX Community weights](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) and [Transformers.js](https://github.com/huggingface/transformers.js). AI responses can contain errors.
-
-The upstream dictionary and frequency source files are available at the linked projects. The extraction script expects them under `sources/apertium-eng-deu.eng-deu.dix` and `sources/de_50k.txt`, respectively.
+- Vocabulary adapted from [Apertium English–German](https://github.com/apertium/apertium-eng-deu), GPL-3.0-or-later. Original source files are included under `sources/` and the extraction script is `build_vocab.py`.
+- Frequency ranks from [FrequencyWords by Hermit Dave](https://github.com/hermitdave/FrequencyWords), based on OpenSubtitles, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The data was filtered, deduplicated and divided into six frequency bands. The CEFR labels are approximate.
+- Original lessons, exercises and app code are GPL-3.0-or-later. Grammar coverage is selective.
+- AI: [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B), Apache 2.0, with [ONNX Community weights](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) and [Transformers.js](https://github.com/huggingface/transformers.js).
