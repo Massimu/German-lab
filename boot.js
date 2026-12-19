@@ -1,13 +1,11 @@
-/* Load the versioned databases before starting the application. */
+/* Load the versioned learning database before starting the application. */
 (async()=>{
- const body=document.getElementById('st-body'),levels=['A1','A2','B1','B2','C1','C2'];
- async function load(path){const r=await fetch('./data/'+path+'.json');if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+ const body=document.getElementById('st-body');
  try{
-  const [vocabRows,grammar,reading,starter]=await Promise.all([
-   Promise.all(levels.map(l=>load('vocab-'+l))),load('grammar'),load('reading'),load('starter')
-  ]);
-  if(!vocabRows.every(Array.isArray)||![grammar,reading,starter].every(Array.isArray))throw Error('Ungültige Lerndaten');
-  window.STUDIO_DATA={levels,vocab:Object.fromEntries(levels.map((l,i)=>[l,vocabRows[i]])),grammar,reading,starter};
+  const res=await fetch('./data/studio.json');if(!res.ok)throw Error('HTTP '+res.status);
+  const data=await res.json();
+  if(!Array.isArray(data.levels)||!data.vocab||!Array.isArray(data.grammar)||!Array.isArray(data.reading)||!Array.isArray(data.starter))throw Error('Ungültige Lerndaten');
+  window.STUDIO_DATA=data;
   const script=document.createElement('script');script.src='./app.js';
   script.onerror=()=>{body.textContent='Die Anwendung konnte nicht geladen werden. Bitte neu laden.'};
   document.body.append(script);
