@@ -1,0 +1,34 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const data=JSON.parse(fs.readFileSync(__dirname+'/data/studio.json','utf8'));
+const backup=require('./backup.js');
+test('six vocabulary bands and unique spellings',()=>{
+ const ids=new Set(),words=new Set();
+ for(const l of data.levels){
+  assert.ok(data.vocab[l].length>=1000);
+  for(const [id,de,en] of data.vocab[l]){
+   assert.ok(id&&de&&en&&!ids.has(id)&&!words.has(de.toLowerCase()));
+   ids.add(id);words.add(de.toLowerCase());
+  }
+ }
+ assert.equal(data.levels.length,6);
+});
+test('grammar and reading cover each band',()=>{
+ for(const l of data.levels){
+  assert.ok(data.grammar.filter(x=>x.level===l&&x.answer&&x.gap.includes('___')).length>=12);
+  assert.ok(data.reading.filter(x=>x.level===l&&x.choices.includes(x.answer)).length>=3);
+ }
+});
+test('encrypted backup roundtrip and wrong password',async()=>{
+ const state={version:1,events:[{skill:'Wort',id:'test'}]};
+ const enc=await backup.encrypt(state,'long enough test password');
+ assert.deepEqual(await backup.decrypt(enc,'long enough test password'),state);
+ await assert.rejects(backup.decrypt(enc,'wrong password'));
+});
+test('public backup repositories are rejected',async()=>{
+ const original=global.fetch;
+ global.fetch=async()=>({ok:true,status:200,json:async()=>({private:false,default_branch:'main'})});
+ try{await assert.rejects(backup.push('owner/public','token','long enough test password',{}),/private/)}
+ finally{global.fetch=original}
+});
