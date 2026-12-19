@@ -75,6 +75,26 @@
  const pull=(repo,token,password)=>readBackup(repo,token,password);
  // Legacy backups are read only after an explicit user choice.
  const pullLegacy=(repo,token,password)=>readBackup(repo,token,password,true);
- const api={encrypt,decrypt,push,pull,pullLegacy,userInfo};
+ // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
+ async function syncRead(repo,token,password){
+  const info=await repoInfo(repo,token),user=await userInfo(token);
+  const f=await existing(repo,token,info.default_branch,userFile(user.id));
+  if(!f)return {user,sha:null,state:null};
+  if(f.type!=='file'||!f.sha)throw Error('Backup-Pfad ist keine Datei.');
+  let content=f.content;
+  if(!content||f.encoding!=='base64')content=(await request('/repos/'+repo+'/git/blobs/'+f.sha,token)).content;
+  const state=await decrypt(JSON.parse(decoder.decode(bytes(content.replace(/\s/g,'')))),password);
+  return {user,sha:f.sha,state};
+ }
+ async function syncWrite(repo,token,password,state,expectedSha){
+  const info=await repoInfo(repo,token),user=await userInfo(token);
+  const envelope=await encrypt(state,password);
+  const body={message:'Sync encrypted learning progress',content:b64(encoder.encode(JSON.stringify(envelope))),branch:info.default_branch};
+  if(expectedSha)body.sha=expectedSha;
+  const result=await request('/repos/'+repo+userFile(user.id),token,{method:'PUT',body:JSON.stringify(body)});
+  if(!result.content?.sha)throw Error('GitHub hat keine Datei-ID zurückgegeben.');
+  return {user,sha:result.content.sha};
+ }
+ const api={encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
