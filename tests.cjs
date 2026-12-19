@@ -44,3 +44,11 @@ test('interactive grammar covers all levels and has valid paradigms',()=>{
  assert.equal(tableQuestion('table:poss:mein:1:0').answer,'meinen');
  assert.equal(tableQuestion('table:tenses:gehen:0:2').answer,'bin gegangen');
 });
+test('lexicon uses known noun forms and avoids guessing unknown plurals',()=>{
+ require('./lexicon.js');const {nounForms,verbForms}=globalThis.LexiconStudio;
+ assert.deepEqual(nounForms({de:'Mann',article:'der'}).singular[2],['Dativ','dem','Mann']);
+ assert.deepEqual(nounForms({de:'Haus',article:'das'}).plural[2],['Dativ','den','Häusern']);
+ assert.deepEqual(nounForms({de:'Student',article:'der'}).singular[1],['Akkusativ','den','Studenten']);
+ assert.equal(nounForms({de:'UnbekanntesWort',article:'das'}).plural,null);
+ assert.equal(verbForms({de:'gehen'}).participle,'gegangen');
+});
