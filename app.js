@@ -72,16 +72,22 @@ function vocab(){
  function draw(){
   let q=norm(search.value),a=levelWords().filter(w=>(!only||state.saved[w.id])&&(!q||norm(wordName(w)+' '+w.en).includes(q)));
   count.textContent=a.length+' Treffer';list.replaceChildren();
-  a.slice(0,limit).forEach(w=>{let star=btn(state.saved[w.id]?'★':'☆',()=>{if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});star.setAttribute('aria-label','Wort merken');list.append(add(el('div','','st-item'),add(el('div'),el('strong',wordName(w)),note(w.en),w.example?note(w.example):null),star))});
+  a.slice(0,limit).forEach(w=>{let star=btn(state.saved[w.id]?'★':'☆',()=>{if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});star.setAttribute('aria-label','Wort merken');let open=btn(wordName(w),()=>wordDetail(w),'word-open');list.append(add(el('div','','st-item'),add(el('div'),open,note(w.en),w.example?note(w.example):null),star))});
   more.hidden=a.length<=limit;
  }
  search.oninput=()=>{limit=60;draw()};
  add(body,el('h1','Wörterbuch'),row(levelSelect(),filter),search,count,list,more);draw();
 }
-function flash(){
- page='Training';render();let queue=shuffle(levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now())).slice(0,30),i=0;
+function wordDetail(w){
+ let d=el('dialog','','grammar-dialog');
+ add(d,row(el('h2',wordName(w)),btn('Schließen',()=>d.close())),note(w.level+' · '+(w.type||'Wort')),el('p',w.en),w.example?el('p',w.example):null,
+ row(btn('Anhören',()=>speakWord(w.de)),btn('Diese Karte üben',()=>{d.close();flash([w])},'primary')));
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
+function flash(selected){
+ page='Training';render();let queue=shuffle(Array.isArray(selected)?selected:levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now())).slice(0,30),i=0;
  function draw(){
-  body.replaceChildren();if(i>=queue.length){add(body,el('h1','Runde beendet'),note('Weitere Karten werden nach deinem Lernplan fällig.'),btn('Training',()=>go('Training'),'primary'));return}
+  body.replaceChildren();if(i>=queue.length){add(body,el('h1',queue.length?'Runde beendet':'Keine Karten verfügbar'),note('Du kannst im Training zufällige oder gemerkte Wörter üben.'),btn('Training',()=>go('Training'),'primary'));return}
   let w=queue[i],face=card(el('div','Karte '+(i+1)+' / '+queue.length,'eyebrow'),el('div',wordName(w),'st-word'));
   face.append(btn('Bedeutung zeigen',()=>{face.append(el('p',w.en));if(w.example)face.append(note(w.example));face.append(row(...['Nochmal','Schwer','Gut','Leicht'].map((l,r)=>btn(l,()=>{
     let old=state.cards[w.id]||{days:0};let days=r===0?0:Math.max(r===1?1:r===2?2:4,Math.round((old.days||1)*[0,1.2,2.3,3.2][r]));
@@ -92,11 +98,7 @@ function flash(){
  draw();
 }
 function grammar(){
- let select=levelSelect();select.onchange=()=>{state.level=select.value;save();render()};
- add(body,el('h1','Grammatik'),select);
- DATA.grammar.filter(g=>g.level===state.level).forEach(g=>{
-  body.append(card(el('h2',g.title),el('p',g.rule),el('p','Beispiel: '+g.example),btn('Üben',()=>quiz([{skill:'Grammatik',id:g.level+':'+g.title,prompt:g.gap,answer:g.answer,hint:g.rule}]),'primary')));
- });
+ GrammarStudio.render({body,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go});
 }
 function speakWord(t){
  if(!('speechSynthesis' in window)){alert('Sprachausgabe nicht verfügbar.');return}
@@ -107,12 +109,12 @@ function speakWord(t){
 function questionWord(w){return {skill:'Wort',id:w.id,prompt:'Englisch: '+w.en,answer:[w.de,wordName(w)],hint:wordName(w)}}
 function questions(){
  let q=shuffle(levelWords()).slice(0,5).map(questionWord);
- shuffle(DATA.grammar.filter(g=>g.level===state.level)).slice(0,3).forEach(g=>q.push({skill:'Grammatik',id:g.level+':'+g.title,prompt:g.gap,answer:g.answer,hint:g.rule}));
+ shuffle(GrammarStudio.chapters.filter(g=>g.level===state.level)).slice(0,3).forEach(g=>q.push({skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}));
  shuffle(DATA.reading.filter(r=>r.level===state.level)).slice(0,2).forEach(r=>q.push({skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}));
  return shuffle(q);
 }
 function practice(){
- add(body,el('h1','Training'),row(levelSelect(),btn('Karteikarten',flash,'primary')),
+ add(body,el('h1','Training'),row(levelSelect(),btn('Fällige Karteikarten',flash,'primary'),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(words.filter(w=>state.saved[w.id])))),
  card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
  card(el('h2','Schreiben'),note('Übersetze englische Wörter ins Deutsche.'),btn('Schreibtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(questionWord)),'primary')),
  card(el('h2','Hören'),note('Höre deutsche Wörter und schreibe sie auf. Benötigt eine lokale deutsche Stimme.'),btn('Hörtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(w=>({skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}))),'primary')),
@@ -144,6 +146,7 @@ function mistakes(){
  list.forEach(m=>{
   let w=words.find(w=>w.id===m.id),g=DATA.grammar.find(g=>g.level+':'+g.title===m.id),r=DATA.reading.find(r=>r.id===m.id);
   let q=w?(m.skill==='Hören'?{skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:questionWord(w)):g?{skill:'Grammatik',id:m.id,prompt:g.gap,answer:g.answer,hint:g.rule}:r?{skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}:null;
+  if(!q&&m.skill==='Grammatik'&&window.GrammarStudio){let g=GrammarStudio.chapters.find(x=>x.id===m.id);q=g?{skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}:GrammarStudio.tableQuestion(m.id);}
   body.append(card(el('strong',m.skill),note(m.expected),q?btn('Wiederholen',()=>quiz([q]),'primary'):null));
  });
 }
