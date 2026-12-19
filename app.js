@@ -66,23 +66,79 @@ function home(){
   row(btn('Wörterbuch',()=>go('Wörter')),btn('Grammatik',()=>go('Grammatik')),btn('Training',()=>go('Training'))));
 }
 function vocab(){
- let search=el('input');search.placeholder='Deutsch oder Englisch suchen';search.type='search';let list=el('div','','st-list'),count=note(''),only=false,limit=60;
+ let search=el('input');search.placeholder='Deutsch oder Englisch suchen';search.type='search';let list=el('div','','st-list'),count=note(''),only=false,limit=60,translations=false;
  let filter=btn('★ Gemerkte',()=>{only=!only;filter.textContent=only?'Alle Wörter':'★ Gemerkte';limit=60;draw()});
+ let trans=btn('Englisch anzeigen',()=>{translations=!translations;trans.textContent=translations?'Englisch ausblenden':'Englisch anzeigen';draw()});
  let more=btn('Mehr anzeigen',()=>{limit+=60;draw()});
  function draw(){
   let q=norm(search.value),a=levelWords().filter(w=>(!only||state.saved[w.id])&&(!q||norm(wordName(w)+' '+w.en).includes(q)));
   count.textContent=a.length+' Treffer';list.replaceChildren();
-  a.slice(0,limit).forEach(w=>{let star=btn(state.saved[w.id]?'★':'☆',()=>{if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});star.setAttribute('aria-label','Wort merken');let open=btn(wordName(w),()=>wordDetail(w),'word-open');list.append(add(el('div','','st-item'),add(el('div'),open,note(w.en),w.example?note(w.example):null),star))});
+  a.slice(0,limit).forEach(w=>{
+   let star=btn(state.saved[w.id]?'★':'☆',e=>{e.stopPropagation();if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});
+   star.setAttribute('aria-label','Wort merken');let open=btn(wordName(w),()=>wordDetail(w),'word-open');
+   let forms=w.type==='n'?LexiconStudio.nounForms(w):null;
+   let hint=forms?'Nomen · '+(forms.plural?'Plural: '+forms.plural[0].slice(1).join(' '):'Kasus und Artikel'):typeName(w.type);
+   let item=add(el('div','','st-item word-tile'),add(el('div'),open,note(hint),w.example?el('p',w.example,'word-example'):null,translations?note(w.en):null),star);
+   item.onclick=()=>wordDetail(w);open.onclick=e=>{e.stopPropagation();wordDetail(w)};list.append(item);
+  });
   more.hidden=a.length<=limit;
  }
  search.oninput=()=>{limit=60;draw()};
- add(body,el('h1','Wörterbuch'),row(levelSelect(),filter),search,count,list,more);draw();
+ add(body,el('h1','Wörterbuch'),note('Tippe auf ein Wort für Formen, Beispiele und Übungen.'),row(levelSelect(),filter,trans,btn('Artikel & Fälle',articleReference)),search,count,list,more);draw();
+}
+function articleReference(){
+ let t=GrammarStudio.tables.find(x=>x.id==='bestimmt'),d=el('dialog','','grammar-dialog');
+ add(d,row(el('h2','Der · die · das'),btn('Schließen',()=>d.close())),note('Bestimmte Artikel in allen vier Fällen.'));
+ let wrap=el('div','','table-scroll'),table=el('table'),head=el('tr');t.cols.forEach(c=>head.append(el('th',c)));table.append(add(el('thead'),head));
+ let tb=el('tbody');t.rows.forEach(r=>{let tr=el('tr');r.forEach(v=>tr.append(el('td',v)));tb.append(tr)});table.append(tb);wrap.append(table);d.append(wrap);
+ let qs=t.rows.flatMap((r,i)=>r.slice(1).map((_,j)=>GrammarStudio.tableQuestion('table:bestimmt:'+i+':'+j)));
+ d.append(row(btn('Karteikarten',()=>formFlash(qs),'primary'),btn('Übung',()=>{d.close();quiz(shuffle(qs))})));
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
+function typeName(type){return ({n:'Nomen',vblex:'Verb',adj:'Adjektiv',adv:'Adverb',pr:'Präposition',pron:'Pronomen',det:'Begleiter',conj:'Konjunktion'})[type]||'Wort'}
+function formQuestions(w){
+ let f=w.type==='n'?LexiconStudio.nounForms(w):null;if(!f)return [];
+ if(!f.singular&&!f.plural)return LexiconStudio.caseNames.map((c,i)=>({skill:'Wortformen',id:'form|'+encodeURIComponent(w.id)+'|article|'+i,prompt:w.de+' · '+c+'\nErgänze den bestimmten Artikel.',answer:f.articles[i],hint:f.articles[i]}));
+ return ['singular','plural'].flatMap(num=>f[num]?f[num].map((r,i)=>({skill:'Wortformen',id:'form|'+encodeURIComponent(w.id)+'|'+num+'|'+i,
+ prompt:w.de+' · '+(num==='singular'?'Singular':'Plural')+' · '+r[0]+'\nErgänze den bestimmten Artikel: ___ '+r[2],
+ answer:r[1],hint:r[1]+' '+r[2]})):[]);
 }
 function wordDetail(w){
- let d=el('dialog','','grammar-dialog');
- add(d,row(el('h2',wordName(w)),btn('Schließen',()=>d.close())),note(w.level+' · '+(w.type||'Wort')),el('p',w.en),w.example?el('p',w.example):null,
- row(btn('Anhören',()=>speakWord(w.de)),btn('Diese Karte üben',()=>{d.close();flash([w])},'primary')));
+ let d=el('dialog','','grammar-dialog word-dialog'),content=el('div','','grammar-content');
+ add(d,row(el('h2',wordName(w)),btn('Schließen',()=>d.close())),content);
+ add(content,note(w.level+' · '+typeName(w.type)),w.example?el('p',w.example,'word-example'):null);
+ let meaning=el('p',w.en);meaning.hidden=true;
+ add(content,btn('Englische Bedeutung zeigen',e=>{meaning.hidden=!meaning.hidden;e.currentTarget.textContent=meaning.hidden?'Englische Bedeutung zeigen':'Bedeutung ausblenden'}),meaning);
+ function table(title,rows,headers){
+  if(!rows)return;
+  let wrap=el('div','','table-scroll'),t=el('table'),h=el('tr');headers.forEach(x=>h.append(el('th',x)));t.append(add(el('thead'),h));
+  let tb=el('tbody');rows.forEach(r=>{let tr=el('tr');r.forEach(x=>tr.append(el('td',x)));tb.append(tr)});t.append(tb);wrap.append(t);add(content,el('h3',title),wrap);
+ }
+ let f=w.type==='n'?LexiconStudio.nounForms(w):null;
+ if(f){
+  if(f.singular)table('Singular',f.singular.map(r=>[r[0],r[1]+' '+r[2]]),['Kasus','Form']);
+  else table('Artikel im Singular',LexiconStudio.caseNames.map((c,i)=>[c,f.articles[i]]),['Kasus','Artikel']);
+  if(f.plural)table('Plural',f.plural.map(r=>[r[0],r[1]+' '+r[2]]),['Kasus','Form']);
+  else content.append(note('Die Pluralform ist für dieses Wort nicht hinterlegt.'));
+ }
+ let v=LexiconStudio.verbForms(w);
+ if(v){table('Präsens',v.present,['Person','Form']);add(content,note('Präteritum (ich): '+v.past+' · Perfekt: '+v.aux+' + '+v.participle));}
+ let qs=formQuestions(w);
+ add(content,row(btn('Anhören',()=>speakWord(w.de)),btn('Wortkarte üben',()=>{d.close();flash([w])},'primary'),
+ qs.length?btn('Kasus üben',()=>{d.close();quiz(shuffle(qs))}):null,
+ qs.length?btn('Kasus-Karteikarten',()=>formFlash(qs)):null));
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
+function formFlash(qs){
+ let d=el('dialog','','grammar-dialog'),queue=shuffle(qs),i=0;
+ function draw(){
+  d.replaceChildren();add(d,row(el('span','Kasus · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
+  if(i>=queue.length){d.append(note('Runde beendet.'));return}
+  let q=queue[i],face=card(el('p',q.prompt,'st-output'));
+  let reveal=btn('Antwort zeigen',()=>{reveal.hidden=true;add(face,el('strong',q.hint),row(...[['Nochmal',false],['Gewusst',true]].map(([l,ok])=>btn(l,()=>{event(q.skill,q.id,ok,q.hint);i++;draw()},ok?'primary':''))))},'primary');
+  face.append(reveal);d.append(face);
+ }
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
 }
 function flash(selected){
  page='Training';render();let queue=shuffle(Array.isArray(selected)?selected:levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now())).slice(0,30),i=0;
@@ -146,6 +202,9 @@ function mistakes(){
  list.forEach(m=>{
   let w=words.find(w=>w.id===m.id),g=DATA.grammar.find(g=>g.level+':'+g.title===m.id),r=DATA.reading.find(r=>r.id===m.id);
   let q=w?(m.skill==='Hören'?{skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:questionWord(w)):g?{skill:'Grammatik',id:m.id,prompt:g.gap,answer:g.answer,hint:g.rule}:r?{skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}:null;
+  if(!q&&m.skill==='Wortformen'){
+   let parts=m.id.split('|'),w=words.find(x=>x.id===decodeURIComponent(parts[1]||''));q=w?formQuestions(w).find(x=>x.id===m.id):null;
+  }
   if(!q&&m.skill==='Grammatik'&&window.GrammarStudio){let g=GrammarStudio.chapters.find(x=>x.id===m.id);q=g?{skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}:GrammarStudio.tableQuestion(m.id);}
   body.append(card(el('strong',m.skill),note(m.expected),q?btn('Wiederholen',()=>quiz([q]),'primary'):null));
  });
