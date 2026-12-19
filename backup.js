@@ -43,25 +43,38 @@
   if(!info.default_branch)throw Error('Das private Repository braucht einen initialen Commit.');
   return info;
  }
- const file='/contents/backups/progress.enc.json';
- async function existing(repo,token,branch){
+ // The authenticated GitHub numeric ID is stable across username changes.
+ async function userInfo(token){
+  const u=await request('/user',token);
+  if(!Number.isSafeInteger(u.id)||u.id<=0)throw Error('GitHub-Konto konnte nicht geprüft werden.');
+  return {id:u.id,login:u.login};
+ }
+ const userFile=id=>'/contents/users/'+id+'/progress.enc.json';
+ async function existing(repo,token,branch,file){
   return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true});
  }
  async function push(repo,token,password,state){
-  const info=await repoInfo(repo,token),old=await existing(repo,token,info.default_branch);
+  const info=await repoInfo(repo,token),user=await userInfo(token),file=userFile(user.id);
+  const old=await existing(repo,token,info.default_branch,file);
   const envelope=await encrypt(state,password);
   const content=b64(encoder.encode(JSON.stringify(envelope)));
   const body={message:'Update encrypted learning backup',content,branch:info.default_branch};
   if(old){if(old.type!=='file'||!old.sha)throw Error('Backup-Pfad ist keine Datei.');body.sha=old.sha}
   await request('/repos/'+repo+file,token,{method:'PUT',body:JSON.stringify(body)});
+  return user;
  }
- async function pull(repo,token,password){
-  const info=await repoInfo(repo,token),f=await existing(repo,token,info.default_branch);
+ async function readBackup(repo,token,password,legacy=false){
+  const info=await repoInfo(repo,token),user=await userInfo(token);
+  const file=legacy?'/contents/backups/progress.enc.json':userFile(user.id);
+  const f=await existing(repo,token,info.default_branch,file);
   if(!f||f.type!=='file')throw Error('Kein Backup gefunden.');
   let content=f.content;
   if(!content||f.encoding!=='base64'){const blob=await request('/repos/'+repo+'/git/blobs/'+f.sha,token);content=blob.content}
   return decrypt(JSON.parse(decoder.decode(bytes(content.replace(/\s/g,'')))),password);
  }
- const api={encrypt,decrypt,push,pull};
+ const pull=(repo,token,password)=>readBackup(repo,token,password);
+ // Legacy backups are read only after an explicit user choice.
+ const pullLegacy=(repo,token,password)=>readBackup(repo,token,password,true);
+ const api={encrypt,decrypt,push,pull,pullLegacy,userInfo};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
