@@ -52,3 +52,18 @@ test('lexicon uses known noun forms and avoids guessing unknown plurals',()=>{
  assert.equal(nounForms({de:'UnbekanntesWort',article:'das'}).plural,null);
  assert.equal(verbForms({de:'gehen'}).participle,'gegangen');
 });
+test('review scheduling separates hard, good, easy and retry',()=>{
+ const r=require('./review.js'),now=100000;
+ assert.equal(r.schedule(null,'again',now).due,now+600000);
+ assert.ok(r.schedule(null,'hard',now).due<r.schedule(null,'good',now).due);
+ assert.ok(r.schedule(null,'good',now).due<r.schedule(null,'easy',now).due);
+ assert.ok(!r.due(r.schedule(null,'easy',now),now));
+ assert.throws(()=>r.schedule(null,'unknown',now));
+});
+test('sync detects concurrent changes and never silently overwrites',()=>{
+ const {decision}=require('./sync.js');
+ assert.equal(decision('a','a','sha1','sha1'),'current');
+ assert.equal(decision('b','a','sha1','sha1'),'push');
+ assert.equal(decision('a','a','sha2','sha1'),'pull');
+ assert.equal(decision('b','a','sha2','sha1'),'conflict');
+});
