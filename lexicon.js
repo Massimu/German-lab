@@ -1,0 +1,189 @@
+/* Local lexical inflection data. Unknown forms are intentionally left unspecified. */
+(function(root){
+'use strict';
+const nounData=`Mann|der|Männer|Mannes
+Frau|die|Frauen|Frau
+Kind|das|Kinder|Kindes
+Haus|das|Häuser|Hauses
+Buch|das|Bücher|Buches
+Auto|das|Autos|Autos
+Tag|der|Tage|Tages
+Jahr|das|Jahre|Jahres
+Zeit|die|Zeiten|Zeit
+Arbeit|die|Arbeiten|Arbeit
+Schule|die|Schulen|Schule
+Lehrer|der|Lehrer|Lehrers
+Lehrerin|die|Lehrerinnen|Lehrerin
+Hund|der|Hunde|Hundes
+Katze|die|Katzen|Katze
+Tisch|der|Tische|Tisches
+Stuhl|der|Stühle|Stuhles
+Tür|die|Türen|Tür
+Fenster|das|Fenster|Fensters
+Wasser|das||Wassers
+Brot|das|Brote|Brotes
+Milch|die||Milch
+Kaffee|der|Kaffees|Kaffees
+Tee|der|Tees|Tees
+Apfel|der|Äpfel|Apfels
+Banane|die|Bananen|Banane
+Stadt|die|Städte|Stadt
+Land|das|Länder|Landes
+Straße|die|Straßen|Straße
+Weg|der|Wege|Weges
+Platz|der|Plätze|Platzes
+Zug|der|Züge|Zuges
+Bus|der|Busse|Busses
+Bahn|die|Bahnen|Bahn
+Fahrrad|das|Fahrräder|Fahrrades
+Flugzeug|das|Flugzeuge|Flugzeugs
+Bahnhof|der|Bahnhöfe|Bahnhofs
+Flughafen|der|Flughäfen|Flughafens
+Zimmer|das|Zimmer|Zimmers
+Wohnung|die|Wohnungen|Wohnung
+Küche|die|Küchen|Küche
+Bett|das|Betten|Bettes
+Schlüssel|der|Schlüssel|Schlüssels
+Garten|der|Gärten|Gartens
+Baum|der|Bäume|Baumes
+Blume|die|Blumen|Blume
+Wald|der|Wälder|Waldes
+Berg|der|Berge|Berges
+See|der|Seen|Sees
+Meer|das|Meere|Meeres
+Fluss|der|Flüsse|Flusses
+Hand|die|Hände|Hand
+Kopf|der|Köpfe|Kopfes
+Fuß|der|Füße|Fußes
+Auge|das|Augen|Auges
+Ohr|das|Ohren|Ohres
+Herz|das|Herzen|Herzens
+Name|der|Namen|Namens|n
+Mensch|der|Menschen|Menschen|n
+Junge|der|Jungen|Jungen|n
+Student|der|Studenten|Studenten|n
+Herr|der|Herren|Herrn|n
+Kollege|der|Kollegen|Kollegen|n
+Nachbar|der|Nachbarn|Nachbarn|n
+Patient|der|Patienten|Patienten|n
+Präsident|der|Präsidenten|Präsidenten|n
+Familie|die|Familien|Familie
+Vater|der|Väter|Vaters
+Mutter|die|Mütter|Mutter
+Sohn|der|Söhne|Sohnes
+Tochter|die|Töchter|Tochter
+Bruder|der|Brüder|Bruders
+Schwester|die|Schwestern|Schwester
+Freund|der|Freunde|Freundes
+Freundin|die|Freundinnen|Freundin
+Frage|die|Fragen|Frage
+Antwort|die|Antworten|Antwort
+Wort|das|Wörter|Wortes
+Satz|der|Sätze|Satzes
+Sprache|die|Sprachen|Sprache
+Buchstabe|der|Buchstaben|Buchstabens|n
+Geschichte|die|Geschichten|Geschichte
+Beispiel|das|Beispiele|Beispiels
+Problem|das|Probleme|Problems
+Lösung|die|Lösungen|Lösung
+Idee|die|Ideen|Idee
+Ziel|das|Ziele|Ziels
+Grund|der|Gründe|Grundes
+Teil|der|Teile|Teils
+Welt|die|Welten|Welt
+Leben|das|Leben|Lebens
+Person|die|Personen|Person
+Geld|das|Gelder|Geldes
+Handy|das|Handys|Handys
+Telefon|das|Telefone|Telefons
+Computer|der|Computer|Computers
+Bild|das|Bilder|Bildes
+Musik|die||Musik
+Film|der|Filme|Films
+Essen|das|Essen|Essens
+Essen|das|Essen|Essens
+Frühstück|das|Frühstücke|Frühstücks
+Schule|die|Schulen|Schule
+Universität|die|Universitäten|Universität
+Prüfung|die|Prüfungen|Prüfung
+Kurs|der|Kurse|Kurses
+Büro|das|Büros|Büros
+Beruf|der|Berufe|Berufs
+Firma|die|Firmen|Firma
+Gehalt|das|Gehälter|Gehalts
+Reise|die|Reisen|Reise
+Urlaub|der|Urlaube|Urlaubs
+Hotel|das|Hotels|Hotels
+Restaurant|das|Restaurants|Restaurants
+Rechnung|die|Rechnungen|Rechnung
+Geschäft|das|Geschäfte|Geschäfts
+Einkauf|der|Einkäufe|Einkaufs
+Preis|der|Preise|Preises
+Markt|der|Märkte|Marktes
+Tasche|die|Taschen|Tasche
+Jacke|die|Jacken|Jacke
+Schuh|der|Schuhe|Schuhs
+Kleid|das|Kleider|Kleides
+Hemd|das|Hemden|Hemdes
+Hose|die|Hosen|Hose
+Uhr|die|Uhren|Uhr
+Woche|die|Wochen|Woche
+Monat|der|Monate|Monats
+Jahrhundert|das|Jahrhunderte|Jahrhunderts
+Morgen|der|Morgen|Morgens
+Abend|der|Abende|Abends
+Nacht|die|Nächte|Nacht
+Stunde|die|Stunden|Stunde
+Minute|die|Minuten|Minute
+Sekunde|die|Sekunden|Sekunde
+Arzt|der|Ärzte|Arztes
+Ärztin|die|Ärztinnen|Ärztin
+Krankenhaus|das|Krankenhäuser|Krankenhauses
+Apotheke|die|Apotheken|Apotheke
+Gesundheit|die||Gesundheit
+Krankheit|die|Krankheiten|Krankheit
+Wetter|das||Wetters
+Regen|der||Regens
+Schnee|der||Schnees
+Sonne|die|Sonnen|Sonne
+Wind|der|Winde|Windes
+Luft|die|Lüfte|Luft
+Frühling|der|Frühlinge|Frühlings
+Sommer|der|Sommer|Sommers
+Herbst|der|Herbste|Herbstes
+Winter|der|Winter|Winters`;
+const nouns=new Map(nounData.split('\n').map(l=>{let [word,article,plural,genitive,weak]=l.split('|');return [word,{word,article,plural,genitive,weak:weak==='n'}]}));
+const art={der:['der','den','dem','des'],die:['die','die','der','der'],das:['das','das','dem','des']};
+const caseNames=['Nominativ','Akkusativ','Dativ','Genitiv'];
+function nounForms(w){
+ let n=nouns.get(w.de);if(n&&w.article&&n.article!==w.article)n=null;let a=n?.article||w.article;
+ if(!art[a])return null;
+ let singular=n?caseNames.map((c,i)=>[c,art[a][i],i===0?w.de:i===3?n.genitive:w.de==='Herz'&&i===2?'Herzen':n.weak?(a==='der'&&w.de==='Herr'&&i===1?'Herrn':n.plural):w.de]):null;
+ let plural=n?.plural?caseNames.map((c,i)=>[c,['die','die','den','der'][i],i===2&&!/[ns]$/.test(n.plural)?n.plural+'n':n.plural]):null;
+ return {article:a,singular,plural,articles:art[a],known:!!n};
+}
+const verbs={
+ sein:['bin','bist','ist','sind','seid','sind','war','gewesen','sein'],
+ haben:['habe','hast','hat','haben','habt','haben','hatte','gehabt','haben'],
+ werden:['werde','wirst','wird','werden','werdet','werden','wurde','geworden','sein'],
+ gehen:['gehe','gehst','geht','gehen','geht','gehen','ging','gegangen','sein'],
+ kommen:['komme','kommst','kommt','kommen','kommt','kommen','kam','gekommen','sein'],
+ fahren:['fahre','fährst','fährt','fahren','fahrt','fahren','fuhr','gefahren','sein'],
+ sprechen:['spreche','sprichst','spricht','sprechen','sprecht','sprechen','sprach','gesprochen','haben'],
+ lesen:['lese','liest','liest','lesen','lest','lesen','las','gelesen','haben'],
+ schreiben:['schreibe','schreibst','schreibt','schreiben','schreibt','schreiben','schrieb','geschrieben','haben'],
+ essen:['esse','isst','isst','essen','esst','essen','aß','gegessen','haben'],
+ trinken:['trinke','trinkst','trinkt','trinken','trinkt','trinken','trank','getrunken','haben'],
+ nehmen:['nehme','nimmst','nimmt','nehmen','nehmt','nehmen','nahm','genommen','haben'],
+ geben:['gebe','gibst','gibt','geben','gebt','geben','gab','gegeben','haben'],
+ sehen:['sehe','siehst','sieht','sehen','seht','sehen','sah','gesehen','haben'],
+ wissen:['weiß','weißt','weiß','wissen','wisst','wissen','wusste','gewusst','haben'],
+ können:['kann','kannst','kann','können','könnt','können','konnte','gekonnt','haben'],
+ müssen:['muss','musst','muss','müssen','müsst','müssen','musste','gemusst','haben'],
+ lernen:['lerne','lernst','lernt','lernen','lernt','lernen','lernte','gelernt','haben'],
+ arbeiten:['arbeite','arbeitest','arbeitet','arbeiten','arbeitet','arbeiten','arbeitete','gearbeitet','haben'],
+ machen:['mache','machst','macht','machen','macht','machen','machte','gemacht','haben']
+};
+function verbForms(w){let v=verbs[w.de];return v?{present:['ich','du','er / sie / es','wir','ihr','sie / Sie'].map((p,i)=>[p,v[i]]),past:v[6],participle:v[7],aux:v[8]}:null}
+root.LexiconStudio={nounForms,verbForms,caseNames};
+})(globalThis);
