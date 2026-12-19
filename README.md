@@ -27,3 +27,9 @@ Vocabulary is adapted from Apertium English–German (GPL-3.0-or-later). Frequen
 ## Development
 
 Serve the repository over HTTPS or localhost. Run `node --test tests.cjs` to check the content and encrypted backup logic. Increment the service worker cache version when publishing changes. GitHub Pages can serve the repository root from main.
+
+## Interactive grammar and iPhone
+
+Open **Grammatik** to browse lessons and tables by level. Enable **Alle Niveaus anzeigen** to search across levels. Open a card for its explanation, examples, table practice or flashcards. Tables include articles, pronouns, adjective endings, possessives, case government and representative verb paradigms. Grammar coverage is broad and curated, with further examples and exceptions still possible.
+
+On iPhone, open the Pages URL in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Create or unlock a profile from **Profil** in the installed app. Profiles and progress are stored on that device. Use encrypted GitHub backup and restore to move progress between devices. The app does not automatically sync profiles.
