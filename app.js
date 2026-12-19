@@ -6,7 +6,19 @@ const $=id=>document.getElementById(id);
 const dialog=$('studio'),body=$('st-body'),nav=$('st-nav');
 const KEY='deutsch-ai-studio-v1';
 const blank=()=>({version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}});
-let state=blank();
+let state=blank(),sessionProfile=null,profileWrites=Promise.resolve(),profileError=false;
+const PROFILE_PREFIX='deutsch-studio-profile-v1:';
+function profiles(){return Object.keys(localStorage).filter(k=>k.startsWith(PROFILE_PREFIX)).map(k=>{try{return JSON.parse(localStorage.getItem(k))}catch(_){return null}}).filter(x=>x&&x.id&&x.name&&x.envelope)}
+function queueProfile(){
+ const session=sessionProfile;if(!session)return Promise.resolve();
+ const snapshot=JSON.parse(JSON.stringify(state));
+ profileWrites=profileWrites.then(async()=>{try{
+  const envelope=await AtlasBackup.encrypt(snapshot,session.password);
+  localStorage.setItem(PROFILE_PREFIX+session.id,JSON.stringify({id:session.id,name:session.name,envelope}));
+  profileError=false;
+ }catch(_){profileError=true;alert('Profil konnte nicht gespeichert werden. Bitte Fortschritt exportieren.');}});
+ return profileWrites;
+}
 try{let x=JSON.parse(localStorage.getItem(KEY));if(valid(x))state=x;}catch(_){}
 function valid(x){
  const map=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
@@ -15,7 +27,7 @@ function valid(x){
  x.events.every(e=>map(e)&&typeof e.skill==='string'&&typeof e.id==='string'&&typeof e.ok==='boolean'&&Number.isFinite(e.at))&&
  Object.values(x.mistakes).every(m=>map(m)&&typeof m.skill==='string'&&typeof m.id==='string'&&typeof m.expected==='string'&&Number.isFinite(m.at));
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
+function save(){if(sessionProfile){queueProfile();return;}try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
 const el=(tag,txt='',cls='')=>{let n=document.createElement(tag);if(txt!=='')n.textContent=txt;if(cls)n.className=cls;return n};
 const add=(p,...cs)=>{cs.filter(Boolean).forEach(c=>p.append(c));return p};
 const btn=(txt,fn,cls='')=>{let b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
@@ -34,17 +46,17 @@ function event(skill,id,ok,expected=''){
  state.events.push({skill,id,ok,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
  let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];save();
 }
-function go(p){page=p;render();body.scrollTop=0;dialog.scrollTop=0}
+function go(p){page=p;render();window.scrollTo(0,0)}
 function levelSelect(){let s=el('select');s.setAttribute('aria-label','Sprachniveau');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;save();render()};return s}
 function render(){
- nav.replaceChildren();pages.forEach(p=>nav.append(btn(p,()=>go(p),p===page?'selected':'')));
+ nav.replaceChildren();pages.forEach(p=>{let b=btn(p,()=>go(p),p===page?'selected':'');if(p===page)b.setAttribute('aria-current','page');nav.append(b)});
  body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Training':practice,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
 }
 function levelWords(){return words.filter(w=>w.level===state.level)}
 function home(){
  const today=new Date().toDateString(),todayCount=state.events.filter(e=>new Date(e.at).toDateString()===today).length;
  const due=levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now()).length;
- const hero=add(el('section','','st-hero'),el('span','DEIN LERNSTUDIO','st-kicker'),el('h1','Deutsch täglich üben'),el('p','Dein persönlicher Lernraum für Wortschatz, Grammatik und einen lokalen KI-Tutor.'),
+ const hero=add(el('section','','st-hero'),el('span','DEIN PERSÖNLICHER LERNRAUM','st-kicker'),el('h1','Jeden Tag ein Stück Deutsch'),el('p','Dein persönlicher Lernraum für Wortschatz, Grammatik und einen lokalen KI-Tutor.'),
   row(btn('Karteikarten starten →',()=>flash(),'primary'),btn('KI Tutor öffnen',()=>go('KI Tutor'),'st-light')));
  add(body,hero,add(el('div','','st-grid'),
   card(el('div',String(todayCount),'st-word'),note('Übungen heute')),
@@ -137,7 +149,11 @@ function mistakes(){
 }
 function progress(){
  let skills=['Wort','Grammatik','Lesen','Hören'];
- add(body,el('h1','Fortschritt'),note('Lokal in diesem Browser gespeichert.'));
+ add(body,el('h1','Fortschritt'),note(sessionProfile?'Verschlüsselt im lokalen Profil gespeichert.':'Im Gastmodus unverschlüsselt in diesem Browser gespeichert.'));
+ const days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('de-DE',{weekday:'short'}),count:state.events.filter(e=>new Date(e.at).toDateString()===d.toDateString()).length}});
+ let max=Math.max(1,...days.map(d=>d.count));
+ let chart=el('div','','st-chart');days.forEach(d=>{let bar=el('div','','chart-bar');bar.style.height=(8+92*d.count/max)+'px';chart.append(add(el('div','','chart-day'),el('strong',String(d.count)),bar,el('small',d.label)))});
+ body.append(card(el('h2','Letzte 7 Tage'),chart));
  skills.forEach(s=>{let e=state.events.filter(x=>x.skill===s),n=e.filter(x=>x.ok).length;body.append(card(el('h2',s),el('div',e.length?Math.round(100*n/e.length)+' %':'—','st-word'),note(n+' von '+e.length+' Versuchen richtig')))});
  let file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
  file.onchange=async()=>{try{let x=JSON.parse(await file.files[0].text());if(!valid(x))throw Error();if(confirm('Studio-Fortschritt ersetzen?')){state=x;save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
@@ -148,25 +164,26 @@ function progress(){
  const repeat=el('input');repeat.type='password';repeat.autocomplete='off';repeat.placeholder='Passwort wiederholen (für Upload)';
  const status=note('Nur private Repositories sind erlaubt. Token und Passwort werden nicht gespeichert.');
  status.setAttribute('role','status');
+ const legacy=btn('Altes Backup laden',()=>run('legacy'));
  const send=btn('Verschlüsselt sichern',()=>run(false),'primary'),receive=btn('Backup wiederherstellen',()=>run(true));
  async function run(pull){
   if(!repo.value.trim()||!token.value||!pass.value){status.textContent='Bitte Repository, Token und Passwort eingeben.';return}
   if(!pull&&pass.value!==repeat.value){status.textContent='Passwörter stimmen nicht überein.';return}
   if(!window.AtlasBackup){status.textContent='Backup-Modul nicht geladen.';return}
-  send.disabled=receive.disabled=true;status.textContent='Bitte warten …';
+  send.disabled=receive.disabled=legacy.disabled=true;status.textContent='Bitte warten …';
   try{
    if(pull){
-    const data=await AtlasBackup.pull(repo.value.trim(),token.value,pass.value);
+    const data=await (pull==='legacy'?AtlasBackup.pullLegacy:AtlasBackup.pull)(repo.value.trim(),token.value,pass.value);
     if(!valid(data))throw Error('Ungültige Lerndaten im Backup.');
     if(confirm('Aktuellen Fortschritt ersetzen?')){state=data;save();render();return}
     status.textContent='Wiederherstellung abgebrochen.';
-   }else{await AtlasBackup.push(repo.value.trim(),token.value,pass.value,state);status.textContent='Verschlüsseltes Backup auf GitHub gespeichert.'}
+   }else{const user=await AtlasBackup.push(repo.value.trim(),token.value,pass.value,state);status.textContent='Verschlüsselt unter users/'+user.id+'/progress.enc.json gespeichert.'}
   }catch(e){status.textContent=e.message||'Backup fehlgeschlagen.'}
-  finally{token.value=pass.value=repeat.value='';send.disabled=receive.disabled=false}
+  finally{token.value=pass.value=repeat.value='';send.disabled=receive.disabled=legacy.disabled=false}
  }
  body.append(card(el('h2','GitHub-Backup'),note('Optional. Verwende ein separates privates GitHub-Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Ein öffentliches Repository wird abgelehnt.'),
- el('label','Privates Repository'),repo,el('label','GitHub Token'),token,el('label','Backup-Passwort'),pass,repeat,row(send,receive),status,
- note('Das Passwort wird zur lokalen AES-GCM-Verschlüsselung verwendet. Bewahre es sicher auf. Ohne Passwort ist das Backup nicht wiederherstellbar.')));
+ el('label','Privates Repository'),repo,el('label','GitHub Token'),token,el('label','Backup-Passwort'),pass,repeat,row(send,receive,legacy),status,
+ note('Der GitHub-Konto-ID wird ein eigener Ordner zugeordnet. Alle Personen mit Repository-Zugriff können alle verschlüsselten Dateien sehen. Für echte Trennung separate private Repositories verwenden. Das Passwort wird zur lokalen AES-GCM-Verschlüsselung verwendet. Bewahre es sicher auf. Ohne Passwort ist das Backup nicht wiederherstellbar.')));
 
 }
 function download(x,name){let url=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -234,6 +251,41 @@ function sources(){
  add(el('details'),el('summary','Quellcode der Wörterbuch-Aufbereitung'),el('pre',document.getElementById('st-build-source').textContent)),
  add(el('details'),el('summary','GNU GPL Version 3'),el('pre',document.getElementById('st-license').textContent)));
 }
+// Local profiles keep progress encrypted at rest. Passwords live only in this tab.
+const pd=$('profile-dialog'),pc=$('profile-content'),pb=$('profile-btn');
+function profileLabel(){pb.textContent=sessionProfile?sessionProfile.name:'Profil';}
+function profileMenu(){
+ pc.replaceChildren();add(pc,el('h2','Lernprofile'),note('Profile sind auf diesem Gerät verschlüsselt. Gastdaten bleiben unverschlüsselt.'));
+ if(sessionProfile){add(pc,row(btn('Profil sperren',async()=>{await profileWrites;if(profileError)return;sessionProfile=null;state=blank();stop();chat=[];lastAnswer=lastInput='';page='Start';profileLabel();render();profileMenu()},'primary'),btn('Schließen',()=>pd.close())));return;}
+ profiles().forEach(p=>pc.append(btn(p.name,()=>unlockForm(p),'profile-option')));
+ add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Gastmodus',()=>{try{let x=JSON.parse(localStorage.getItem(KEY));state=valid(x)?x:blank()}catch(_){state=blank()}page='Start';pd.close();profileLabel();render()})));
+}
+function field(label,type){let input=el('input');input.type=type;input.autocomplete=type==='password'?'current-password':'off';return [el('label',label),input]}
+function unlockForm(p){
+ pc.replaceChildren();let [l,pass]=field('Profilpasswort','password'),status=note('');
+ add(pc,el('h2',p.name),l,pass,row(btn('Entsperren',async()=>{try{
+ await profileWrites;let x=await AtlasBackup.decrypt(p.envelope,pass.value);if(!valid(x))throw Error('Ungültige Lerndaten.');
+ sessionProfile={id:p.id,name:p.name,password:pass.value};state=x;pass.value='';page='Start';profileLabel();pd.close();render();
+ }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status);
+}
+function profileForm(){
+ pc.replaceChildren();let [nl,name]=field('Profilname','text'),[pl,pass]=field('Passwort (mindestens 12 Zeichen)','password'),[rl,repeat]=field('Passwort wiederholen','password');
+ let check=el('input');check.type='checkbox';let label=el('label','Gastfortschritt übernehmen und Gastdaten löschen');label.prepend(check);let status=note('');
+ add(pc,el('h2','Neues Profil'),nl,name,pl,pass,rl,repeat,label,row(btn('Profil erstellen',async()=>{
+ if(!name.value.trim()||pass.value.length<12||pass.value!==repeat.value){status.textContent='Name und übereinstimmendes Passwort mit mindestens 12 Zeichen erforderlich.';return}
+ try{
+ let x=blank();if(check.checked){let old=JSON.parse(localStorage.getItem(KEY));if(valid(old))x=old;}
+ let id=crypto.randomUUID(),envelope=await AtlasBackup.encrypt(x,pass.value);
+ await AtlasBackup.decrypt(envelope,pass.value);
+ localStorage.setItem(PROFILE_PREFIX+id,JSON.stringify({id,name:name.value.trim(),envelope}));
+ if(check.checked)localStorage.removeItem(KEY);
+ sessionProfile={id,name:name.value.trim(),password:pass.value};state=x;pass.value=repeat.value='';page='Start';profileLabel();pd.close();render();
+ }catch(e){status.textContent=e.message}
+ },'primary'),btn('Zurück',profileMenu)),status);
+}
+pb.onclick=()=>{profileMenu();pd.showModal()};
+pd.addEventListener('cancel',e=>{if(!sessionProfile&&profiles().length)e.preventDefault()});
+profileLabel();if(profiles().length){profileMenu();pd.showModal();state=blank();}
 window.openGermanTutor=(text)=>{
  task='Erklären';lastInput=text;lastAnswer='';chat=[];page='KI Tutor';
  render();
