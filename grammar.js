@@ -202,14 +202,7 @@ function render(ctx){
  }
  function shuffled(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
  function flashcards(items,title){
-  let d=el('dialog','','grammar-dialog'),i=0,queue=shuffled(items).slice(0,20);
-  function draw(){
-   d.replaceChildren();d.append(row(el('span',title+' · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
-   if(i>=queue.length){d.append(note('Karteikartenrunde beendet.'));return}
-   let q=queue[i];let reveal=btn('Antwort zeigen',()=>{reveal.hidden=true;face.append(el('p',q.answer),note(q.hint),row(...[['Nochmal',false],['Gewusst',true]].map(([l,ok])=>btn(l,()=>{event('Grammatik',q.id,ok,q.answer);i++;draw()},ok?'primary':''))))},'primary');
-   let face=card(el('p',q.prompt,'st-output'),reveal);d.append(face);
-  }
-  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
+  ctx.reviewDeck(items.map(q=>({...q,front:q.prompt,back:q.answer,extra:q.hint,english:q.id.startsWith('gram:')?StudioReview.english[Number(q.id.slice(5))]:title})),title);
  }
  add(body,el('h1','Grammatikstudio'),note('Regeln, Tabellen und Übungen von A1 bis C2. Wähle eine Karte zum Öffnen.'),row(levelSelect(),btn('Grammatik-Karteikarten',()=>flashcards(lessonsFor().map(toQ),'Grammatik'),'primary')));
  function lessonsFor(){return chapters.filter(g=>g.level===state.level)}
@@ -219,7 +212,7 @@ function render(ctx){
   [...tables.filter(t=>all.checked||t.level===state.level).map(t=>({t,table:true})),...(all.checked?chapters:lessonsFor()).map(t=>({t,table:false}))].filter(({t})=>(t.title+' '+(t.desc||t.rule)).toLowerCase().includes(q)).forEach(({t,table})=>{
    let action=()=>{
     if(table){let qs=tableQuestions(t);open(t.title,add(el('div','','grammar-content'),note(t.desc),tableView(t),row(btn('Tabelle üben',()=>session(shuffled(qs).slice(0,20),t.title),'primary'),btn('Karteikarten',()=>flashcards(qs,t.title)))))}
-    else open(t.title,add(el('div','','grammar-content'),el('p',t.rule),el('p',t.example,'st-output'),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)))));
+    else open(t.title,add(el('div','','grammar-content'),note('English · '+(StudioReview.english[Number(t.id.slice(5))]||t.title)),el('p',StudioReview.explanations[Number(t.id.slice(5))]||'' ,'translation'),el('p',t.rule),el('p',t.example,'st-output'),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)))));
    };
    let b=btn('',action,'grammar-tile');add(b,el('span',table?'TABELLE':'LEKTION','eyebrow'),el('strong',t.title),note(t.desc||t.rule));list.append(b);
   });
