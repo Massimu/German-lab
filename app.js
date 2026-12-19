@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const dialog=$('studio'),body=$('st-body'),nav=$('st-nav');
 const KEY='deutsch-ai-studio-v1';
 const blank=()=>({version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}});
-let state=blank(),sessionProfile=null,profileWrites=Promise.resolve(),profileError=false;
+let state=blank(),sessionProfile=null,profileWrites=Promise.resolve(),profileError=false,cloud=null;
 const PROFILE_PREFIX='deutsch-studio-profile-v1:';
 function profiles(){return Object.keys(localStorage).filter(k=>k.startsWith(PROFILE_PREFIX)).map(k=>{try{return JSON.parse(localStorage.getItem(k))}catch(_){return null}}).filter(x=>x&&x.id&&x.name&&x.envelope)}
 function queueProfile(){
@@ -27,7 +27,7 @@ function valid(x){
  x.events.every(e=>map(e)&&typeof e.skill==='string'&&typeof e.id==='string'&&typeof e.ok==='boolean'&&Number.isFinite(e.at))&&
  Object.values(x.mistakes).every(m=>map(m)&&typeof m.skill==='string'&&typeof m.id==='string'&&typeof m.expected==='string'&&Number.isFinite(m.at));
 }
-function save(){if(sessionProfile){queueProfile();return;}try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
+function save(){if(sessionProfile){const c=cloud;queueProfile().then(()=>{if(c===cloud&&!profileError)c?.schedule()});return;}try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
 const el=(tag,txt='',cls='')=>{let n=document.createElement(tag);if(txt!=='')n.textContent=txt;if(cls)n.className=cls;return n};
 const add=(p,...cs)=>{cs.filter(Boolean).forEach(c=>p.append(c));return p};
 const btn=(txt,fn,cls='')=>{let b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
@@ -55,18 +55,18 @@ function render(){
 function levelWords(){return words.filter(w=>w.level===state.level)}
 function home(){
  const today=new Date().toDateString(),todayCount=state.events.filter(e=>new Date(e.at).toDateString()===today).length;
- const due=levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now()).length;
+ const due=(()=>{let d=dueCards();return d.words.length+d.grammar.length})();
  const hero=add(el('section','','st-hero'),el('span','DEIN PERSÖNLICHER LERNRAUM','st-kicker'),el('h1','Jeden Tag ein Stück Deutsch'),el('p','Dein persönlicher Lernraum für Wortschatz, Grammatik und einen lokalen KI-Tutor.'),
-  row(btn('Karteikarten starten →',()=>flash(),'primary'),btn('KI Tutor öffnen',()=>go('KI Tutor'),'st-light')));
+  row(btn('Karteikarten starten →',dueReview,'primary'),btn('KI Tutor öffnen',()=>go('KI Tutor'),'st-light')));
  add(body,hero,add(el('div','','st-grid'),
   card(el('div',String(todayCount),'st-word'),note('Übungen heute')),
-  card(el('div',String(due),'st-word'),note('Fällige Karteikarten')),
+  card(el('div',String(due),'st-word'),note('Neue / fällige Karten')),
   card(el('div',String(state.events.length),'st-word'),note('Übungen insgesamt'))),
   card(el('h2','Dein Lernniveau'),levelSelect(),note('Wortgruppen sind nach Häufigkeit sortiert und ungefähr den Niveaus zugeordnet.')),
   row(btn('Wörterbuch',()=>go('Wörter')),btn('Grammatik',()=>go('Grammatik')),btn('Training',()=>go('Training'))));
 }
 function vocab(){
- let search=el('input');search.placeholder='Deutsch oder Englisch suchen';search.type='search';let list=el('div','','st-list'),count=note(''),only=false,limit=60,translations=false;
+ let search=el('input');search.placeholder='Deutsch oder Englisch suchen';search.type='search';let list=el('div','','st-list word-grid'),count=note(''),only=false,limit=60,translations=false;
  let filter=btn('★ Gemerkte',()=>{only=!only;filter.textContent=only?'Alle Wörter':'★ Gemerkte';limit=60;draw()});
  let trans=btn('Englisch anzeigen',()=>{translations=!translations;trans.textContent=translations?'Englisch ausblenden':'Englisch anzeigen';draw()});
  let more=btn('Mehr anzeigen',()=>{limit+=60;draw()});
@@ -78,7 +78,7 @@ function vocab(){
    star.setAttribute('aria-label','Wort merken');let open=btn(wordName(w),()=>wordDetail(w),'word-open');
    let forms=w.type==='n'?LexiconStudio.nounForms(w):null;
    let hint=forms?'Nomen · '+(forms.plural?'Plural: '+forms.plural[0].slice(1).join(' '):'Kasus und Artikel'):typeName(w.type);
-   let item=add(el('div','','st-item word-tile'),add(el('div'),open,note(hint),w.example?el('p',w.example,'word-example'):null,translations?note(w.en):null),star);
+   let item=add(el('div','','st-item word-tile '+wordColor(w)),add(el('div'),open,note(hint),w.example?el('p',w.example,'word-example'):null,translations?note(w.en):null),star);
    item.onclick=()=>wordDetail(w);open.onclick=e=>{e.stopPropagation();wordDetail(w)};list.append(item);
   });
   more.hidden=a.length<=limit;
@@ -104,11 +104,11 @@ function formQuestions(w){
  answer:r[1],hint:r[1]+' '+r[2]})):[]);
 }
 function wordDetail(w){
- let d=el('dialog','','grammar-dialog word-dialog'),content=el('div','','grammar-content');
+ let d=el('dialog','','grammar-dialog word-dialog '+wordColor(w)),content=el('div','','grammar-content');
  add(d,row(el('h2',wordName(w)),btn('Schließen',()=>d.close())),content);
  add(content,note(w.level+' · '+typeName(w.type)),w.example?el('p',w.example,'word-example'):null);
- let meaning=el('p',w.en);meaning.hidden=true;
- add(content,btn('Englische Bedeutung zeigen',e=>{meaning.hidden=!meaning.hidden;e.currentTarget.textContent=meaning.hidden?'Englische Bedeutung zeigen':'Bedeutung ausblenden'}),meaning);
+ let meaning=el('p','English · '+w.en,'translation');
+ add(content,meaning);
  function table(title,rows,headers){
   if(!rows)return;
   let wrap=el('div','','table-scroll'),t=el('table'),h=el('tr');headers.forEach(x=>h.append(el('th',x)));t.append(add(el('thead'),h));
@@ -129,32 +129,71 @@ function wordDetail(w){
  qs.length?btn('Kasus-Karteikarten',()=>formFlash(qs)):null));
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
+function wordColor(w){return w.article==='der'?'gender-m':w.article==='die'?'gender-f':w.article==='das'?'gender-n':w.type==='vblex'?'verb-color':'other-color'}
+function reviewKey(q){return q.skill==='Wort'?q.id:'review:'+q.skill+':'+q.id}
+function wordCard(w){return {skill:'Wort',id:w.id,front:wordName(w),back:w.en,extra:w.example||'',color:wordColor(w)}}
 function formFlash(qs){
- let d=el('dialog','','grammar-dialog'),queue=shuffle(qs),i=0;
+ reviewDeck(qs.map(q=>({...q,front:q.prompt,back:q.hint,extra:'',english:'Case practice',color:'other-color'})),'Kasus');
+}
+function reviewDeck(items,title){
+ if(!items.length){alert('Keine Karten verfügbar.');return}
+ let d=el('dialog','','grammar-dialog review-dialog'),queue=shuffle(items).slice(0,30).map(q=>({q,repeats:0})),i=0;
  function draw(){
-  d.replaceChildren();add(d,row(el('span','Kasus · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
-  if(i>=queue.length){d.append(note('Runde beendet.'));return}
-  let q=queue[i],face=card(el('p',q.prompt,'st-output'));
-  let reveal=btn('Antwort zeigen',()=>{reveal.hidden=true;add(face,el('strong',q.hint),row(...[['Nochmal',false],['Gewusst',true]].map(([l,ok])=>btn(l,()=>{event(q.skill,q.id,ok,q.hint);i++;draw()},ok?'primary':''))))},'primary');
-  face.append(reveal);d.append(face);
+  d.replaceChildren();add(d,row(el('span',title+' · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
+  if(i>=queue.length){add(d,el('h2','Sitzung beendet'),note('Deine Bewertungen wurden gespeichert.'),btn('Fertig',()=>d.close(),'primary'));return}
+  let {q,repeats}=queue[i],key=reviewKey(q),flipped=false;
+  let stage=el('div','','flip-stage '+(q.color||'other-color')),flip=btn('',()=>toggle(),'flip-card');
+  flip.setAttribute('aria-label','Karte umdrehen');flip.setAttribute('aria-pressed','false');
+  let front=add(el('div','','flip-face flip-front'),el('span',q.skill,'eyebrow'),el('strong',q.front,'flip-text'),el('small','Tippen zum Umdrehen'));
+  let back=add(el('div','','flip-face flip-back'),el('span','RÜCKSEITE','eyebrow'),el('strong',q.back,'flip-text'),q.english?el('p','English · '+q.english):null,q.extra?el('p',q.extra):null);
+  flip.append(add(el('div','','flip-inner'),front,back));stage.append(flip);
+  let rates=el('div','','rating-row');rates.hidden=true;
+  function toggle(){flipped=!flipped;stage.classList.toggle('flipped',flipped);flip.setAttribute('aria-pressed',String(flipped));rates.hidden=!flipped}
+  [['again','Nochmal'],['hard','Schwer'],['good','Gut'],['easy','Leicht']].forEach(([rating,label])=>{
+   const next=StudioReview.schedule(state.cards[key],rating);
+   let b=btn('',()=>{
+    state.cards[key]=StudioReview.schedule(state.cards[key],rating);
+    if(rating==='again'&&repeats<2)queue.splice(Math.min(queue.length,i+4),0,{q,repeats:repeats+1});
+    event(q.skill,q.id,rating!=='again',q.hint||q.back);i++;draw();
+   },'rate-'+rating);
+   add(b,el('strong',label),el('small',next.days?next.days+' T.':'10 Min.'));rates.append(b);
+  });
+  add(d,stage,rates);
  }
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
 }
 function flash(selected){
- page='Training';render();let queue=shuffle(Array.isArray(selected)?selected:levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now())).slice(0,30),i=0;
- function draw(){
-  body.replaceChildren();if(i>=queue.length){add(body,el('h1',queue.length?'Runde beendet':'Keine Karten verfügbar'),note('Du kannst im Training zufällige oder gemerkte Wörter üben.'),btn('Training',()=>go('Training'),'primary'));return}
-  let w=queue[i],face=card(el('div','Karte '+(i+1)+' / '+queue.length,'eyebrow'),el('div',wordName(w),'st-word'));
-  face.append(btn('Bedeutung zeigen',()=>{face.append(el('p',w.en));if(w.example)face.append(note(w.example));face.append(row(...['Nochmal','Schwer','Gut','Leicht'].map((l,r)=>btn(l,()=>{
-    let old=state.cards[w.id]||{days:0};let days=r===0?0:Math.max(r===1?1:r===2?2:4,Math.round((old.days||1)*[0,1.2,2.3,3.2][r]));
-    state.cards[w.id]={days,due:Date.now()+(r===0?600000:days*86400000)};event('Wort',w.id,r>0,w.en);i++;draw();
-   },r===2?'primary':''))));reveal.hidden=true;} ,'primary'));
-  let reveal=face.lastChild;add(body,el('h1','Karteikarten'),face);
+ const list=Array.isArray(selected)?selected:levelWords().filter(w=>StudioReview.due(state.cards[w.id]));
+ if(!list.length){alert('Aktuell sind keine Wortkarten fällig. Du kannst im Training zufällige Wörter wählen.');return}
+ reviewDeck(list.map(wordCard),'Wortkarten');
+}
+function grammarCards(){
+ return GrammarStudio.chapters.filter(g=>g.level===state.level).map(g=>({skill:'Grammatik',id:g.id,front:g.gap,back:g.answer,extra:StudioReview.explanations[Number(g.id.slice(5))]+' · '+g.rule,english:StudioReview.english[Number(g.id.slice(5))],color:'grammar-color'}));
+}
+function dueCards(){
+ const wordsDue=levelWords().map(wordCard).filter(q=>StudioReview.due(state.cards[reviewKey(q)]));
+ const grammarDue=grammarCards().filter(q=>StudioReview.due(state.cards[reviewKey(q)]));
+ // Include previously studied table and case cards in future sessions.
+ for(const [key,c] of Object.entries(state.cards)){
+  if(!key.startsWith('review:')||!StudioReview.due(c))continue;
+  const gPrefix='review:Grammatik:',wPrefix='review:Wortformen:';
+  if(key.startsWith(gPrefix+'table:')){
+   const q=GrammarStudio.tableQuestion(key.slice(gPrefix.length));
+   if(q)grammarDue.push({...q,front:q.prompt,back:q.answer,extra:q.hint,color:'grammar-color'});
+  }else if(key.startsWith(wPrefix)){
+   const id=key.slice(wPrefix.length),parts=id.split('|'),w=words.find(x=>x.id===decodeURIComponent(parts[1]||''));
+   const q=w&&formQuestions(w).find(x=>x.id===id);
+   if(q)grammarDue.push({...q,front:q.prompt,back:q.hint,color:'other-color'});
+  }
  }
- draw();
+ return {words:wordsDue,grammar:grammarDue};
+}
+function dueReview(){
+ const d=dueCards(),words=shuffle(d.words).slice(0,15),grammar=shuffle(d.grammar).slice(0,15);
+ reviewDeck([...words,...grammar],'Fällige Karten');
 }
 function grammar(){
- GrammarStudio.render({body,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go});
+ GrammarStudio.render({body,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck});
 }
 function speakWord(t){
  if(!('speechSynthesis' in window)){alert('Sprachausgabe nicht verfügbar.');return}
@@ -170,7 +209,7 @@ function questions(){
  return shuffle(q);
 }
 function practice(){
- add(body,el('h1','Training'),row(levelSelect(),btn('Fällige Karteikarten',flash,'primary'),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(words.filter(w=>state.saved[w.id])))),
+ add(body,el('h1','Training'),row(levelSelect(),btn('Alle fälligen Karten',dueReview,'primary'),btn('Grammatik-Karten',()=>reviewDeck(grammarCards(),'Grammatik')),btn('Wortkarten',flash),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(words.filter(w=>state.saved[w.id])))),
  card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
  card(el('h2','Schreiben'),note('Übersetze englische Wörter ins Deutsche.'),btn('Schreibtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(questionWord)),'primary')),
  card(el('h2','Hören'),note('Höre deutsche Wörter und schreibe sie auf. Benötigt eine lokale deutsche Stimme.'),btn('Hörtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(w=>({skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}))),'primary')),
@@ -210,12 +249,14 @@ function mistakes(){
  });
 }
 function progress(){
- let skills=['Wort','Grammatik','Lesen','Hören'];
- add(body,el('h1','Fortschritt'),note(sessionProfile?'Verschlüsselt im lokalen Profil gespeichert.':'Im Gastmodus unverschlüsselt in diesem Browser gespeichert.'));
+ let skills=['Wort','Wortformen','Grammatik','Lesen','Hören'];
+ add(body,el('h1','Fortschritt'),btn('GitHub-Sync verwalten',syncPanel),note(sessionProfile?'Verschlüsselt im lokalen Profil gespeichert.':'Im Gastmodus unverschlüsselt in diesem Browser gespeichert.'));
  const days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('de-DE',{weekday:'short'}),count:state.events.filter(e=>new Date(e.at).toDateString()===d.toDateString()).length}});
  let max=Math.max(1,...days.map(d=>d.count));
  let chart=el('div','','st-chart');days.forEach(d=>{let bar=el('div','','chart-bar');bar.style.height=(8+92*d.count/max)+'px';chart.append(add(el('div','','chart-day'),el('strong',String(d.count)),bar,el('small',d.label)))});
  body.append(card(el('h2','Letzte 7 Tage'),chart));
+ let reviews=Object.values(state.cards).filter(c=>c.rating);
+ body.append(card(el('h2','Kartenbewertungen'),row(...[['again','Nochmal'],['hard','Schwer'],['good','Gut'],['easy','Leicht']].map(([r,l])=>el('span',l+' · '+reviews.filter(c=>c.rating===r).length,'review-stat'))),note('Anzahl der Karten nach letzter Bewertung.')));
  skills.forEach(s=>{let e=state.events.filter(x=>x.skill===s),n=e.filter(x=>x.ok).length;body.append(card(el('h2',s),el('div',e.length?Math.round(100*n/e.length)+' %':'—','st-word'),note(n+' von '+e.length+' Versuchen richtig')))});
  let file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
  file.onchange=async()=>{try{let x=JSON.parse(await file.files[0].text());if(!valid(x))throw Error();if(confirm('Studio-Fortschritt ersetzen?')){state=x;save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
@@ -313,12 +354,70 @@ function sources(){
  add(el('details'),el('summary','Quellcode der Wörterbuch-Aufbereitung'),el('pre',document.getElementById('st-build-source').textContent)),
  add(el('details'),el('summary','GNU GPL Version 3'),el('pre',document.getElementById('st-license').textContent)));
 }
+// Sync is opt-in. The scoped GitHub token is encrypted with the local profile password.
+const syncButton=$('sync-btn');
+let syncStatus='Lokales Profil · Sync aus',syncConflict=false;
+function syncLabel(message,conflict,configured){
+ syncStatus=message;syncConflict=conflict;
+ syncButton.textContent=conflict?'Sync prüfen':configured?'Sync aktiv':'Sync einrichten';
+ syncButton.dataset.state=conflict?'conflict':configured?'active':'off';
+ const status=$('sync-detail-status');if(status)status.textContent=message;
+}
+function startSync(){
+ if(cloud)cloud.close();
+ if(!sessionProfile)return;
+ const session=sessionProfile;
+ cloud=StudioSync.create({id:session.id,password:session.password,getState:()=>state,valid,
+  apply:async x=>{if(sessionProfile!==session)throw Error('Profil gesperrt.');state=x;await queueProfile();if(profileError)throw Error('Lokales Speichern fehlgeschlagen.');if(page==='Start'||page==='Fortschritt')render()},
+  onStatus:syncLabel});
+ cloud.start();
+}
+function stopSync(){
+ if(cloud)cloud.close();cloud=null;syncLabel('Lokales Profil · Sync aus',false,false);
+}
+function syncPanel(){
+ if(!sessionProfile){profileMenu();pd.showModal();return}
+ let d=el('dialog','','grammar-dialog sync-dialog'),content=el('div','','grammar-content');
+ add(d,row(el('h2','GitHub-Synchronisierung'),btn('Schließen',()=>d.close())),content);
+ function draw(){
+  content.replaceChildren();let status=note(syncStatus);status.id='sync-detail-status';status.setAttribute('role','status');
+  add(content,status,note('Fortschritt wird verschlüsselt in einem privaten Repository unter users/GitHub-ID/progress.enc.json gespeichert. Sync läuft beim geöffneten, entsperrten Profil und mit Internet.'));
+  if(cloud?.configured){
+   add(content,row(btn('Jetzt synchronisieren',async()=>{await cloud?.run();draw()},'primary'),btn('Sync trennen',()=>{if(confirm('Lokale Sync-Einstellungen löschen? GitHub-Daten bleiben erhalten.')){cloud.disconnect();draw()}})));
+   if(syncConflict)add(content,note('Beide Geräte haben Änderungen. Wähle bewusst eine Version. Die andere Version wird ersetzt.'),row(
+    btn('GitHub-Version übernehmen',async()=>{if(confirm('Lokalen Fortschritt durch GitHub ersetzen?')){await cloud.run('remote');draw()}}),
+    btn('Lokale Version hochladen',async()=>{if(confirm('GitHub-Version durch lokalen Fortschritt ersetzen?')){await cloud.run('local');draw()}})));
+   return;
+  }
+  let repo=el('input');repo.placeholder='Besitzer/privates-repo';repo.autocomplete='off';
+  let token=el('input');token.type='password';token.autocomplete='off';token.placeholder='Fine-grained GitHub Token';
+  let msg=note('');msg.setAttribute('role','status');
+  let connect=btn('Sync aktivieren',async()=>{
+   if(!repo.value.trim()||!token.value){msg.textContent='Repository und Token fehlen.';return}
+   const c=cloud;connect.disabled=true;msg.textContent='Prüfe GitHub …';
+   try{
+    let r=await c.inspect(repo.value.trim(),token.value),choice=null;
+    if(r.state){if(!confirm('Vorhandenes GitHub-Backup übernehmen und lokalen Fortschritt ersetzen? Das Backup muss mit diesem Profilpasswort verschlüsselt sein.'))return;choice='remote';}
+    await c.connect(repo.value.trim(),token.value,choice);token.value='';draw();
+   }catch(e){msg.textContent=e.message||'Sync konnte nicht aktiviert werden.'}
+   finally{connect.disabled=false}
+  },'primary');
+  add(content,note('Verwende ein separates privates Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Der Token wird lokal verschlüsselt gespeichert. Auf jedem Gerät einmal verbinden.'),
+   el('label','Privates Repository'),repo,el('label','GitHub Token'),token,connect,msg);
+ }
+ draw();d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
+syncButton.onclick=syncPanel;
+addEventListener('online',()=>cloud?.run());
+addEventListener('focus',()=>cloud?.run());
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cloud?.run()});
+
 // Local profiles keep progress encrypted at rest. Passwords live only in this tab.
 const pd=$('profile-dialog'),pc=$('profile-content'),pb=$('profile-btn');
 function profileLabel(){pb.textContent=sessionProfile?sessionProfile.name:'Profil';}
 function profileMenu(){
  pc.replaceChildren();add(pc,el('h2','Lernprofile'),note('Profile sind auf diesem Gerät verschlüsselt. Gastdaten bleiben unverschlüsselt.'));
- if(sessionProfile){add(pc,row(btn('Profil sperren',async()=>{await profileWrites;if(profileError)return;sessionProfile=null;state=blank();stop();chat=[];lastAnswer=lastInput='';page='Start';profileLabel();render();profileMenu()},'primary'),btn('Schließen',()=>pd.close())));return;}
+ if(sessionProfile){add(pc,row(btn('Profil sperren',async()=>{await profileWrites;if(profileError)return;stopSync();sessionProfile=null;state=blank();stop();chat=[];lastAnswer=lastInput='';page='Start';profileLabel();render();profileMenu()},'primary'),btn('Schließen',()=>pd.close())));return;}
  profiles().forEach(p=>pc.append(btn(p.name,()=>unlockForm(p),'profile-option')));
  add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Gastmodus',()=>{try{let x=JSON.parse(localStorage.getItem(KEY));state=valid(x)?x:blank()}catch(_){state=blank()}page='Start';pd.close();profileLabel();render()})));
 }
@@ -327,7 +426,7 @@ function unlockForm(p){
  pc.replaceChildren();let [l,pass]=field('Profilpasswort','password'),status=note('');
  add(pc,el('h2',p.name),l,pass,row(btn('Entsperren',async()=>{try{
  await profileWrites;let x=await AtlasBackup.decrypt(p.envelope,pass.value);if(!valid(x))throw Error('Ungültige Lerndaten.');
- sessionProfile={id:p.id,name:p.name,password:pass.value};state=x;pass.value='';page='Start';profileLabel();pd.close();render();
+ sessionProfile={id:p.id,name:p.name,password:pass.value};state=x;startSync();pass.value='';page='Start';profileLabel();pd.close();render();
  }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status);
 }
 function profileForm(){
@@ -341,13 +440,13 @@ function profileForm(){
  await AtlasBackup.decrypt(envelope,pass.value);
  localStorage.setItem(PROFILE_PREFIX+id,JSON.stringify({id,name:name.value.trim(),envelope}));
  if(check.checked)localStorage.removeItem(KEY);
- sessionProfile={id,name:name.value.trim(),password:pass.value};state=x;pass.value=repeat.value='';page='Start';profileLabel();pd.close();render();
+ sessionProfile={id,name:name.value.trim(),password:pass.value};state=x;startSync();pass.value=repeat.value='';page='Start';profileLabel();pd.close();render();
  }catch(e){status.textContent=e.message}
  },'primary'),btn('Zurück',profileMenu)),status);
 }
 pb.onclick=()=>{profileMenu();pd.showModal()};
 pd.addEventListener('cancel',e=>{if(!sessionProfile&&profiles().length)e.preventDefault()});
-profileLabel();if(profiles().length){profileMenu();pd.showModal();state=blank();}
+syncLabel(syncStatus,false,false);profileLabel();if(profiles().length){profileMenu();pd.showModal();state=blank();}
 window.openGermanTutor=(text)=>{
  task='Erklären';lastInput=text;lastAnswer='';chat=[];page='KI Tutor';
  render();
