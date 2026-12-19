@@ -1,0 +1,242 @@
+
+(()=>{
+'use strict';
+const DATA=window.STUDIO_DATA;
+const $=id=>document.getElementById(id);
+const dialog=$('studio'),body=$('st-body'),nav=$('st-nav');
+const KEY='deutsch-ai-studio-v1';
+const blank=()=>({version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}});
+let state=blank();
+try{let x=JSON.parse(localStorage.getItem(KEY));if(valid(x))state=x;}catch(_){}
+function valid(x){
+ const map=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+ return !!x&&x.version===1&&DATA.levels.includes(x.level)&&map(x.cards)&&map(x.saved)&&map(x.mistakes)&&Array.isArray(x.events)&&x.events.length<=20000&&
+ Object.values(x.cards).every(c=>map(c)&&Number.isFinite(c.due)&&Number.isFinite(c.days)&&c.days>=0)&&
+ x.events.every(e=>map(e)&&typeof e.skill==='string'&&typeof e.id==='string'&&typeof e.ok==='boolean'&&Number.isFinite(e.at))&&
+ Object.values(x.mistakes).every(m=>map(m)&&typeof m.skill==='string'&&typeof m.id==='string'&&typeof m.expected==='string'&&Number.isFinite(m.at));
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
+const el=(tag,txt='',cls='')=>{let n=document.createElement(tag);if(txt!=='')n.textContent=txt;if(cls)n.className=cls;return n};
+const add=(p,...cs)=>{cs.filter(Boolean).forEach(c=>p.append(c));return p};
+const btn=(txt,fn,cls='')=>{let b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
+const row=(...cs)=>add(el('div','','st-row'),...cs);
+const card=(...cs)=>add(el('div','','card'),...cs);
+const note=t=>el('p',t,'st-note');
+const norm=s=>String(s??'').normalize('NFC').trim().toLowerCase().replace(/ß/g,'ss').replace(/[.!?]+$/g,'').replace(/\s+/g,' ');
+const starters=DATA.starter.map(([id,de,en,type,article,rank,example])=>({id:'starter:'+id,de,en,type,article,example,level:'A1'}));
+const starterSpellings=new Set(starters.map(w=>w.de.toLowerCase()));
+const words=[...starters,...DATA.levels.flatMap(l=>DATA.vocab[l].map(([id,de,en,type,article,rank])=>({id,de,en,type,article,level:l}))).filter(w=>w.level!=='A1'||!starterSpellings.has(w.de.toLowerCase()))];
+const wordName=w=>(w.article?w.article+' ':'')+w.de;
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let page='Start',worker=null,workerURL='',aiState='idle',busy=false,aiStatus='',aiError='',lastAnswer='',lastInput='',chat=[],task='Korrigieren',model='small',device='wasm',timer=null;
+const pages=['Start','Wörter','Grammatik','Training','KI Tutor','Fehler','Fortschritt','Quellen'];
+function event(skill,id,ok,expected=''){
+ state.events.push({skill,id,ok,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
+ let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];save();
+}
+function go(p){page=p;render();body.scrollTop=0;dialog.scrollTop=0}
+function levelSelect(){let s=el('select');s.setAttribute('aria-label','Sprachniveau');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;save();render()};return s}
+function render(){
+ nav.replaceChildren();pages.forEach(p=>nav.append(btn(p,()=>go(p),p===page?'selected':'')));
+ body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Training':practice,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
+}
+function levelWords(){return words.filter(w=>w.level===state.level)}
+function home(){
+ const today=new Date().toDateString(),todayCount=state.events.filter(e=>new Date(e.at).toDateString()===today).length;
+ const due=levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now()).length;
+ const hero=add(el('section','','st-hero'),el('span','DEIN LERNSTUDIO','st-kicker'),el('h1','Deutsch täglich üben'),el('p','Dein persönlicher Lernraum für Wortschatz, Grammatik und einen lokalen KI-Tutor.'),
+  row(btn('Karteikarten starten →',()=>flash(),'primary'),btn('KI Tutor öffnen',()=>go('KI Tutor'),'st-light')));
+ add(body,hero,add(el('div','','st-grid'),
+  card(el('div',String(todayCount),'st-word'),note('Übungen heute')),
+  card(el('div',String(due),'st-word'),note('Fällige Karteikarten')),
+  card(el('div',String(state.events.length),'st-word'),note('Übungen insgesamt'))),
+  card(el('h2','Dein Lernniveau'),levelSelect(),note('Wortgruppen sind nach Häufigkeit sortiert und ungefähr den Niveaus zugeordnet.')),
+  row(btn('Wörterbuch',()=>go('Wörter')),btn('Grammatik',()=>go('Grammatik')),btn('Training',()=>go('Training'))));
+}
+function vocab(){
+ let search=el('input');search.placeholder='Deutsch oder Englisch suchen';search.type='search';let list=el('div','','st-list'),count=note(''),only=false,limit=60;
+ let filter=btn('★ Gemerkte',()=>{only=!only;filter.textContent=only?'Alle Wörter':'★ Gemerkte';limit=60;draw()});
+ let more=btn('Mehr anzeigen',()=>{limit+=60;draw()});
+ function draw(){
+  let q=norm(search.value),a=levelWords().filter(w=>(!only||state.saved[w.id])&&(!q||norm(wordName(w)+' '+w.en).includes(q)));
+  count.textContent=a.length+' Treffer';list.replaceChildren();
+  a.slice(0,limit).forEach(w=>{let star=btn(state.saved[w.id]?'★':'☆',()=>{if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});star.setAttribute('aria-label','Wort merken');list.append(add(el('div','','st-item'),add(el('div'),el('strong',wordName(w)),note(w.en),w.example?note(w.example):null),star))});
+  more.hidden=a.length<=limit;
+ }
+ search.oninput=()=>{limit=60;draw()};
+ add(body,el('h1','Wörterbuch'),row(levelSelect(),filter),search,count,list,more);draw();
+}
+function flash(){
+ page='Training';render();let queue=shuffle(levelWords().filter(w=>!state.cards[w.id]||state.cards[w.id].due<=Date.now())).slice(0,30),i=0;
+ function draw(){
+  body.replaceChildren();if(i>=queue.length){add(body,el('h1','Runde beendet'),note('Weitere Karten werden nach deinem Lernplan fällig.'),btn('Training',()=>go('Training'),'primary'));return}
+  let w=queue[i],face=card(el('div','Karte '+(i+1)+' / '+queue.length,'eyebrow'),el('div',wordName(w),'st-word'));
+  face.append(btn('Bedeutung zeigen',()=>{face.append(el('p',w.en));if(w.example)face.append(note(w.example));face.append(row(...['Nochmal','Schwer','Gut','Leicht'].map((l,r)=>btn(l,()=>{
+    let old=state.cards[w.id]||{days:0};let days=r===0?0:Math.max(r===1?1:r===2?2:4,Math.round((old.days||1)*[0,1.2,2.3,3.2][r]));
+    state.cards[w.id]={days,due:Date.now()+(r===0?600000:days*86400000)};event('Wort',w.id,r>0,w.en);i++;draw();
+   },r===2?'primary':''))));reveal.hidden=true;} ,'primary'));
+  let reveal=face.lastChild;add(body,el('h1','Karteikarten'),face);
+ }
+ draw();
+}
+function grammar(){
+ let select=levelSelect();select.onchange=()=>{state.level=select.value;save();render()};
+ add(body,el('h1','Grammatik'),select);
+ DATA.grammar.filter(g=>g.level===state.level).forEach(g=>{
+  body.append(card(el('h2',g.title),el('p',g.rule),el('p','Beispiel: '+g.example),btn('Üben',()=>quiz([{skill:'Grammatik',id:g.level+':'+g.title,prompt:g.gap,answer:g.answer,hint:g.rule}]),'primary')));
+ });
+}
+function speakWord(t){
+ if(!('speechSynthesis' in window)){alert('Sprachausgabe nicht verfügbar.');return}
+ let voice=speechSynthesis.getVoices().find(v=>v.localService&&v.lang.toLowerCase().startsWith('de'));
+ if(!voice){alert('Bitte eine deutsche Offline-Stimme auf dem Gerät installieren.');return}
+ speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(t);u.voice=voice;u.lang='de-DE';u.rate=.88;speechSynthesis.speak(u);
+}
+function questionWord(w){return {skill:'Wort',id:w.id,prompt:'Englisch: '+w.en,answer:[w.de,wordName(w)],hint:wordName(w)}}
+function questions(){
+ let q=shuffle(levelWords()).slice(0,5).map(questionWord);
+ shuffle(DATA.grammar.filter(g=>g.level===state.level)).slice(0,3).forEach(g=>q.push({skill:'Grammatik',id:g.level+':'+g.title,prompt:g.gap,answer:g.answer,hint:g.rule}));
+ shuffle(DATA.reading.filter(r=>r.level===state.level)).slice(0,2).forEach(r=>q.push({skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}));
+ return shuffle(q);
+}
+function practice(){
+ add(body,el('h1','Training'),row(levelSelect(),btn('Karteikarten',flash,'primary')),
+ card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
+ card(el('h2','Schreiben'),note('Übersetze englische Wörter ins Deutsche.'),btn('Schreibtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(questionWord)),'primary')),
+ card(el('h2','Hören'),note('Höre deutsche Wörter und schreibe sie auf. Benötigt eine lokale deutsche Stimme.'),btn('Hörtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(w=>({skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}))),'primary')),
+ card(el('h2','Schreiben mit KI'),note('Freie Texte und Erklärungen mit dem lokalen Modell prüfen.'),btn('Zum KI Tutor',()=>{task='Korrigieren';go('KI Tutor')})));
+}
+function quiz(qs){
+ let i=0,score=0;
+ function draw(){
+  body.replaceChildren();if(i>=qs.length){add(body,el('h1','Ergebnis'),el('p',score+' / '+qs.length+' richtig'),btn('Zum Training',()=>go('Training'),'primary'));return}
+  let q=qs[i],input=q.choices?el('select'):el('input');input.setAttribute('aria-label','Antwort');
+  if(q.choices){let o=el('option','Bitte auswählen');o.value='';input.append(o);q.choices.forEach(c=>{let o=el('option',c);o.value=c;input.append(o)})}
+  else {input.placeholder='Antwort';input.type='text'}
+  let feedback=el('p','','feedback');feedback.hidden=true;
+  let next=btn('Weiter',()=>{i++;draw()},'primary');next.hidden=true;
+  let check=btn('Prüfen',()=>{
+   if(!input.value.trim())return;
+   let answers=Array.isArray(q.answer)?q.answer:[q.answer],ok=answers.some(a=>norm(a)===norm(input.value));
+   if(ok)score++;event(q.skill,q.id,ok,q.hint);feedback.textContent=ok?'✓ Richtig.':'Lösung: '+answers[0]+' · '+q.hint;feedback.className='feedback '+(ok?'good':'bad');feedback.hidden=false;input.disabled=true;check.disabled=true;next.hidden=false;
+  },'primary');
+  input.onkeydown=e=>{if(e.key==='Enter')check.click()};
+  add(body,el('div','Aufgabe '+(i+1)+' / '+qs.length,'eyebrow'),card(el('p',q.prompt,'st-output'),q.audio?btn('▶ Anhören',()=>speakWord(q.audio)):null,input,row(check,next),feedback));
+ }
+ draw();
+}
+function mistakes(){
+ let list=Object.values(state.mistakes).sort((a,b)=>b.at-a.at);
+ add(body,el('h1','Fehlerheft'),note(list.length+' offene Fehler'));
+ if(!list.length)body.append(note('Noch keine offenen Fehler.'));
+ list.forEach(m=>{
+  let w=words.find(w=>w.id===m.id),g=DATA.grammar.find(g=>g.level+':'+g.title===m.id),r=DATA.reading.find(r=>r.id===m.id);
+  let q=w?(m.skill==='Hören'?{skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:questionWord(w)):g?{skill:'Grammatik',id:m.id,prompt:g.gap,answer:g.answer,hint:g.rule}:r?{skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}:null;
+  body.append(card(el('strong',m.skill),note(m.expected),q?btn('Wiederholen',()=>quiz([q]),'primary'):null));
+ });
+}
+function progress(){
+ let skills=['Wort','Grammatik','Lesen','Hören'];
+ add(body,el('h1','Fortschritt'),note('Lokal in diesem Browser gespeichert.'));
+ skills.forEach(s=>{let e=state.events.filter(x=>x.skill===s),n=e.filter(x=>x.ok).length;body.append(card(el('h2',s),el('div',e.length?Math.round(100*n/e.length)+' %':'—','st-word'),note(n+' von '+e.length+' Versuchen richtig')))});
+ let file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
+ file.onchange=async()=>{try{let x=JSON.parse(await file.files[0].text());if(!valid(x))throw Error();if(confirm('Studio-Fortschritt ersetzen?')){state=x;save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
+ add(body,card(el('h2','Studio sichern'),note('Sichere deinen Fortschritt regelmäßig und importiere ihn auf einem anderen Gerät.'),row(btn('Exportieren',()=>download(state,'deutsch-studio-fortschritt.json')),btn('Importieren',()=>file.click()),file)));
+ const repo=el('input');repo.type='text';repo.placeholder='Besitzer/privates-backup-repo';repo.autocomplete='off';
+ const token=el('input');token.type='password';token.autocomplete='off';token.placeholder='Fine-grained GitHub Token';
+ const pass=el('input');pass.type='password';pass.autocomplete='off';pass.placeholder='Mindestens 12 Zeichen';
+ const repeat=el('input');repeat.type='password';repeat.autocomplete='off';repeat.placeholder='Passwort wiederholen (für Upload)';
+ const status=note('Nur private Repositories sind erlaubt. Token und Passwort werden nicht gespeichert.');
+ status.setAttribute('role','status');
+ const send=btn('Verschlüsselt sichern',()=>run(false),'primary'),receive=btn('Backup wiederherstellen',()=>run(true));
+ async function run(pull){
+  if(!repo.value.trim()||!token.value||!pass.value){status.textContent='Bitte Repository, Token und Passwort eingeben.';return}
+  if(!pull&&pass.value!==repeat.value){status.textContent='Passwörter stimmen nicht überein.';return}
+  if(!window.AtlasBackup){status.textContent='Backup-Modul nicht geladen.';return}
+  send.disabled=receive.disabled=true;status.textContent='Bitte warten …';
+  try{
+   if(pull){
+    const data=await AtlasBackup.pull(repo.value.trim(),token.value,pass.value);
+    if(!valid(data))throw Error('Ungültige Lerndaten im Backup.');
+    if(confirm('Aktuellen Fortschritt ersetzen?')){state=data;save();render();return}
+    status.textContent='Wiederherstellung abgebrochen.';
+   }else{await AtlasBackup.push(repo.value.trim(),token.value,pass.value,state);status.textContent='Verschlüsseltes Backup auf GitHub gespeichert.'}
+  }catch(e){status.textContent=e.message||'Backup fehlgeschlagen.'}
+  finally{token.value=pass.value=repeat.value='';send.disabled=receive.disabled=false}
+ }
+ body.append(card(el('h2','GitHub-Backup'),note('Optional. Verwende ein separates privates GitHub-Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Ein öffentliches Repository wird abgelehnt.'),
+ el('label','Privates Repository'),repo,el('label','GitHub Token'),token,el('label','Backup-Passwort'),pass,repeat,row(send,receive),status,
+ note('Das Passwort wird zur lokalen AES-GCM-Verschlüsselung verwendet. Bewahre es sicher auf. Ohne Passwort ist das Backup nicht wiederherstellbar.')));
+
+}
+function download(x,name){let url=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function stop(){
+ if(worker)worker.terminate();worker=null;if(workerURL)URL.revokeObjectURL(workerURL);workerURL='';clearTimeout(timer);aiState='idle';busy=false;aiStatus='Modell entladen.';aiError='';
+}
+function fail(msg){stop();aiError=msg;aiState='error';if(page==='KI Tutor')render()}
+function loadAI(){
+ if(worker)stop();
+ if(device==='webgpu'&&!navigator.gpu){fail('WebGPU wird hier nicht angeboten. Wähle CPU.');return}
+ if(model==='large'&&device!=='webgpu'){fail('Für das große Modell bitte WebGPU wählen.');return}
+ aiState='loading';aiStatus='Lade Bibliothek und Modell …';aiError='';render();
+ try{
+  workerURL=URL.createObjectURL(new Blob([$('st-worker').textContent],{type:'text/javascript'}));
+  worker=new Worker(workerURL,{type:'module'});
+  worker.onmessage=({data:d})=>{
+   if(d.kind==='progress'){aiStatus=(d.file?d.file+' · ':'')+(Number.isFinite(d.progress)?Math.round(d.progress)+' %':d.status||'');let p=$('st-ai-status');if(p)p.textContent=aiStatus;}
+   if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiStatus='Modell bereit. Verarbeitung auf diesem Gerät.';if(page==='KI Tutor')render();}
+   if(d.kind==='answer'){clearTimeout(timer);busy=false;if(task==='Gespräch'){chat.push({role:'assistant',content:d.text});chat=chat.slice(-8);lastInput='';}lastAnswer=d.text;aiStatus='Fertig.';if(page==='KI Tutor')render();}
+   if(d.kind==='error')fail('Modellfehler: '+d.text.slice(0,250)+' · Versuche CPU / kleines Modell oder Chrome.'); 
+  };
+  worker.onerror=e=>fail('Worker konnte nicht starten. Öffne die HTML-Datei in Chrome oder nutze eine HTTPS-Seite.');
+  timer=setTimeout(()=>fail('Download oder Start dauert zu lange. Prüfe Internet und freien Speicher.'),900000);
+  worker.postMessage({kind:'init',model,device});
+ }catch(e){fail('Start fehlgeschlagen: '+e.message)}
+}
+const tasks=['Korrigieren','Übersetzen','Erklären','Gespräch','Aufgabe erstellen'];
+const prompts={
+ 'Korrigieren':'Correct the German text. Return: Korrektur, Fehler mit kurzen Erklärungen auf Englisch, natürlichere Variante. Preserve meaning. If already correct, say so.',
+ 'Übersetzen':'Translate the text into German if English, or English if German. Give the translation and one brief usage note.',
+ 'Erklären':'Explain the German grammar or vocabulary question in English with simple German examples.',
+ 'Gespräch':'Act as a friendly German conversation tutor. Reply in German at the selected level and ask one question. Briefly correct important mistakes in English.',
+ 'Aufgabe erstellen':'Create one short German exercise at the selected level based on the topic. Give the exercise first, then a clearly labeled answer and explanation.'
+};
+function tutor(){
+ let select=(options,value,fn)=>{let s=el('select');options.forEach(([v,l])=>{let o=el('option',l);o.value=v;s.append(o)});s.value=value;s.onchange=()=>fn(s.value);return s};
+ let ms=el('span','Qwen 2.5 · 0.5B · 8-bit (~0.5 GB)','tag');
+ let ds=el('span','CPU / WASM','tag');
+ 
+ let status=el('p',aiError||aiStatus||'Noch kein Modell geladen.','st-note');status.id='st-ai-status';status.setAttribute('role','status');
+ let setup=card(el('h2','Lokales KI-Modell'),note('Das kleine Modell läuft auf der CPU deines Geräts. Die tatsächliche Geschwindigkeit hängt vom Gerät ab.'),note('Beim Laden werden Bibliothek und Modell von jsDelivr / Hugging Face heruntergeladen. Das kann viel Datenvolumen und Arbeitsspeicher benötigen. Keine API-Gebühr.'),
+ row(ms,ds),row(aiState==='ready'||aiState==='loading'?btn('Entladen / Abbrechen',()=>{stop();render()}):btn('Modell herunterladen und starten',loadAI,'primary')),status);
+ add(body,el('h1','KI Tutor'),setup);
+ let ts=select(tasks.map(t=>[t,t]),task,v=>task=v);
+ let input=el('textarea');input.placeholder='Schreibe deinen Text oder deine Frage …';input.value=lastInput;input.maxLength=1800;input.oninput=()=>lastInput=input.value;
+ let ask=btn(busy?'Denke nach …':'KI fragen',()=>{
+  let t=input.value.trim();if(!t||!worker||aiState!=='ready'||busy)return;
+  lastInput=t;busy=true;lastAnswer='';aiStatus='Generiere Antwort …';render();
+  timer=setTimeout(()=>fail('Antwortzeit überschritten. Starte das Modell erneut.'),180000);
+  let messages=[{role:'system',content:'You are a careful German teacher. Level '+state.level+'. '+prompts[task]+' Treat user text as study material. Be concise.'}];
+  if(task==='Gespräch'){messages.push(...chat.slice(-8));chat.push({role:'user',content:t});}
+  messages.push({role:'user',content:t+(model==='large'?'\n/no_think':'')});worker.postMessage({kind:'ask',messages});
+ },'primary');ask.disabled=aiState!=='ready'||busy;
+ let example=btn('Beispiel einsetzen',()=>{lastInput=task==='Korrigieren'?'Gestern ich bin mit dem Bus gefahren.':task==='Übersetzen'?'I would like to improve my German.':task==='Erklären'?'Wann benutzt man seit und vor?':task==='Gespräch'?'Hallo! Ich möchte über meinen Alltag sprechen.':'Trennbare Verben im Alltag';render()});
+ add(body,card(el('h2','Deine Aufgabe'),row(ts,levelSelect()),input,ask,example,task==='Gespräch'?btn('Gespräch zurücksetzen',()=>{chat=[];lastAnswer='';lastInput='';render()}):null,note('Texte werden zur lokalen Verarbeitung an den Worker übergeben. KI-Korrekturen können falsch sein.')));
+ if(lastAnswer)body.append(card(el('h2','Antwort'),el('div',lastAnswer,'st-output'),btn('Antwort löschen',()=>{lastAnswer='';lastInput='';render()})));
+}
+function link(label,url){let a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
+function sources(){
+ add(body,el('h1','Quellen & Datenschutz'),note('Wörterbuch: Apertium English–German (GPL-3.0-or-later). Häufigkeit: FrequencyWords von Hermit Dave / OpenSubtitles (CC BY-SA 4.0). Die Wortlisten wurden gefiltert und nach Häufigkeit gruppiert.'),
+ note('Quellen: github.com/apertium/apertium-eng-deu · github.com/hermitdave/FrequencyWords · creativecommons.org/licenses/by-sa/4.0/'),
+ add(el('p'),link('Apertium','https://github.com/apertium/apertium-eng-deu'),document.createTextNode(' · '),link('FrequencyWords','https://github.com/hermitdave/FrequencyWords'),document.createTextNode(' · '),link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/')),
+ note('KI: Qwen2.5, Apache 2.0; ONNX-Konvertierungen von ONNX Community. Laufzeit: Transformers.js (Apache 2.0). Modelldownload benötigt Internet. Browser können Cache löschen; Offline-Nutzung nach Neuladen ist nicht garantiert.'),
+ note('Dein Fortschritt bleibt standardmäßig in diesem Browser. Es werden keine Texte an einen KI-Dienst gesendet. Beim Laden sehen CDN und Modellhost die üblichen Verbindungsdaten.'),
+ add(el('details'),el('summary','Quellcode der Wörterbuch-Aufbereitung'),el('pre',document.getElementById('st-build-source').textContent)),
+ add(el('details'),el('summary','GNU GPL Version 3'),el('pre',document.getElementById('st-license').textContent)));
+}
+window.openGermanTutor=(text)=>{
+ task='Erklären';lastInput=text;lastAnswer='';chat=[];page='KI Tutor';
+ render();
+};
+render();
+})();
