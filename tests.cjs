@@ -32,3 +32,15 @@ test('public backup repositories are rejected',async()=>{
  try{await assert.rejects(backup.push('owner/public','token','long enough test password',{}),/private/)}
  finally{global.fetch=original}
 });
+test('interactive grammar covers all levels and has valid paradigms',()=>{
+ require('./grammar.js');
+ const {chapters,tables,tableQuestion}=globalThis.GrammarStudio;
+ for(const level of data.levels)assert.ok(chapters.filter(c=>c.level===level).length>=8);
+ assert.equal(new Set(chapters.map(c=>c.id)).size,chapters.length);
+ assert.ok(chapters.every(c=>c.answer&&c.gap.includes('___')&&c.rule&&c.example));
+ assert.equal(new Set(tables.map(t=>t.id)).size,tables.length);
+ for(const t of tables)for(const row of t.rows)assert.equal(row.length,t.cols.length,t.id);
+ assert.equal(tableQuestion('table:bestimmt:2:0').answer,'dem');
+ assert.equal(tableQuestion('table:poss:mein:1:0').answer,'meinen');
+ assert.equal(tableQuestion('table:tenses:gehen:0:2').answer,'bin gegangen');
+});
