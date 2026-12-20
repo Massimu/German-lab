@@ -9,14 +9,26 @@ const blank=()=>({version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}})
 let state=blank(),sessionProfile=null,profileWrites=Promise.resolve(),profileError=false,cloud=null;
 const PROFILE_PREFIX='deutsch-studio-profile-v1:';
 function profiles(){return Object.keys(localStorage).filter(k=>k.startsWith(PROFILE_PREFIX)).map(k=>{try{return JSON.parse(localStorage.getItem(k))}catch(_){return null}}).filter(x=>x&&x.id&&x.name&&x.envelope)}
+// Coalesce rapid changes while encryption is running. Flush waits for the entire queue.
+let pendingProfile=null,writingProfile=false;
 function queueProfile(){
  const session=sessionProfile;if(!session)return Promise.resolve();
- const snapshot=JSON.parse(JSON.stringify(state));
- profileWrites=profileWrites.then(async()=>{try{
-  const envelope=await AtlasBackup.encrypt(snapshot,session.password);
-  localStorage.setItem(PROFILE_PREFIX+session.id,JSON.stringify({id:session.id,name:session.name,envelope}));
-  profileError=false;
- }catch(_){profileError=true;alert('Profil konnte nicht gespeichert werden. Bitte Fortschritt exportieren.');}});
+ pendingProfile={session,snapshot:JSON.parse(JSON.stringify(state))};
+ if(!writingProfile){
+  writingProfile=true;
+  profileWrites=(async()=>{
+   try{
+    while(pendingProfile){
+     const {session,snapshot}=pendingProfile;pendingProfile=null;
+     try{
+      const envelope=await AtlasBackup.encrypt(snapshot,session.password);
+      localStorage.setItem(PROFILE_PREFIX+session.id,JSON.stringify({id:session.id,name:session.name,envelope}));
+      profileError=false;
+     }catch(_){profileError=true;alert('Profile could not be saved. Export a backup from Progress.');}
+    }
+   }finally{writingProfile=false}
+  })();
+ }
  return profileWrites;
 }
 try{let x=JSON.parse(localStorage.getItem(KEY));if(valid(x))state=x;}catch(_){}
@@ -58,13 +70,45 @@ function home(){
  const due=(()=>{let d=dueCards();return d.words.length+d.grammar.length})();
  const hero=add(el('section','','st-hero'),el('span','DEIN PERSÖNLICHER LERNRAUM','st-kicker'),el('h1','Jeden Tag ein Stück Deutsch'),el('p','Dein persönlicher Lernraum für Wortschatz, Grammatik und einen lokalen KI-Tutor.'),
   row(btn('Karteikarten starten →',dueReview,'primary'),btn('KI Tutor öffnen',()=>go('KI Tutor'),'st-light')));
- add(body,hero,add(el('div','','st-grid'),
+ add(body,hero,dailyPlan(),add(el('div','','st-grid'),
   card(el('div',String(todayCount),'st-word'),note('Übungen heute')),
   card(el('div',String(due),'st-word'),note('Neue / fällige Karten')),
   card(el('div',String(state.events.length),'st-word'),note('Übungen insgesamt'))),
   card(el('h2','Dein Lernniveau'),levelSelect(),note('Wortgruppen sind nach Häufigkeit sortiert und ungefähr den Niveaus zugeordnet.')),
   card(el('h2','Profil & Online-Sync'),homeSyncStatus(),btn('GitHub-Sync verwalten',syncPanel)),
   row(btn('Wörterbuch',()=>go('Wörter')),btn('Grammatik',()=>go('Grammatik')),btn('Wissen',()=>go('Wissen')),btn('Training',()=>go('Training'))));
+}
+function dailyPlan(){
+ const counts=StudioLearning.dailySummary(state.events),goal=Number.isInteger(state.dailyGoal)&&[5,10,20].includes(state.dailyGoal)?state.dailyGoal:10;
+ const total=Object.values(counts).reduce((a,b)=>a+b,0),streak=StudioLearning.streak(state.events);
+ let progress=el('progress');progress.max=goal;progress.value=Math.min(total,goal);progress.setAttribute('aria-label','Daily practice goal');
+ let select=el('select');select.setAttribute('aria-label','Daily goal');
+ [5,10,20].forEach(n=>{let o=el('option',n+' activities');o.value=String(n);select.append(o)});select.value=String(goal);
+ select.onchange=()=>{state.dailyGoal=Number(select.value);save();render()};
+ return card(el('h2','Daily learning plan'),note(total+' / '+goal+' activities today · '+streak+' day streak'),progress,
+  row(btn('Start guided session',guidedSession,'primary'),select),
+  note('Practise words, article cases and grammar with extra attention to your mistakes.'));
+}
+function contextualCases(){
+ const pool=[];
+ for(const w of levelWords()){
+  if(w.type!=='n')continue;
+  const f=LexiconStudio.nounForms(w);if(!f)continue;
+  for(const number of ['singular','plural'])if(f[number]){
+   for(let i=0;i<4;i++){let q=StudioLearning.caseExercise(w,f,number,i);if(q)pool.push(q)}
+  }
+ }
+ return pool;
+}
+function guidedSession(){
+ const grammar=GrammarStudio.chapters.filter(g=>g.level===state.level).map(g=>({skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:StudioReview.explanations[Number(g.id.slice(5))]||g.rule}));
+ const choose=(pool,n)=>StudioKnowledge.prioritize(pool,state).slice(0,n);
+ const qs=[...choose(levelWords().map(questionWord),4),...choose(contextualCases(),4),...choose(grammar,4)];
+ if(qs.length)quiz(shuffle(qs));else alert('No exercises available for this level.');
+}
+function caseSession(){
+ const qs=StudioKnowledge.prioritize(contextualCases(),state).slice(0,12);
+ if(qs.length)quiz(qs);else alert('No verified noun forms available at this level.');
 }
 function homeSyncStatus(){
  let n=note(sessionProfile?syncStatus:'Melde dich mit einem Profil an, um Fortschritt zu sichern.');n.id='home-sync-status';return n;
@@ -187,7 +231,11 @@ function dueCards(){
   }else if(key.startsWith(wPrefix)){
    const id=key.slice(wPrefix.length),parts=id.split('|'),w=words.find(x=>x.id===decodeURIComponent(parts[1]||''));
    const q=w&&formQuestions(w).find(x=>x.id===id);
-   if(q)grammarDue.push({...q,front:q.prompt,back:q.hint,color:'other-color'});
+   if(q){
+    const num=parts[2],i=Number(parts[3]),f=LexiconStudio.nounForms(w);
+    const context=StudioLearning.caseExercise(w,f,num,i)||q;
+    grammarDue.push({...context,front:context.prompt,back:context.hint,color:'other-color'});
+   }
   }
  }
  return {words:wordsDue,grammar:grammarDue};
@@ -216,9 +264,22 @@ function knowledge(){
   });
  }
  search.oninput=draw;
- add(body,el('h1','Knowledge map'),note('Explore connected grammar topics, prerequisites and practice. Progress reflects your recorded answers.'),search,
+ add(body,el('h1','Knowledge map'),note('Explore connected grammar topics and vocabulary themes. Progress reflects your recorded answers.'),search,
   card(el('h2','Adaptive practice'),note('Combines vocabulary, case forms and grammar, prioritizing unresolved mistakes and due cards.'),
-   row(levelSelect(),btn('Start adaptive practice',mixedAdaptivePractice,'primary'))),list);draw();
+   row(levelSelect(),btn('Start adaptive practice',mixedAdaptivePractice,'primary'))),list,
+  el('h2','Vocabulary connections'),add(el('div','','grammar-grid'),...StudioLearning.themes.map(t=>{
+   const linked=StudioLearning.themeWords(t,words);
+   return btn(t.title+' · '+linked.length+' words',()=>themeDetail(t,linked),'grammar-tile topic-tile');
+  })));draw();
+}
+function themeDetail(theme,linked){
+ let d=el('dialog','','grammar-dialog topic-dialog');
+ add(d,row(el('h2',theme.title),btn('Schließen',()=>d.close())),note('Curated words from the local dictionary. Select a word for its forms and examples.'),
+  row(btn('Practice these words',()=>{d.close();quiz(StudioKnowledge.prioritize(linked.map(questionWord),state).slice(0,12))},'primary'),
+   btn('Flip cards',()=>{d.close();reviewDeck(linked.map(wordCard),theme.title)})));
+ const list=el('div','','st-list');
+ linked.forEach(w=>list.append(btn(wordName(w)+' · '+w.en+' · '+w.level,()=>{d.close();wordDetail(w)},'grammar-tile')));
+ d.append(list);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
 function mixedAdaptivePractice(){
  const grammar=GrammarStudio.chapters.filter(g=>g.level===state.level).map(g=>({skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}));
@@ -270,6 +331,7 @@ function questions(){
 }
 function practice(){
  add(body,el('h1','Training'),row(levelSelect(),btn('Alle fälligen Karten',dueReview,'primary'),btn('Grammatik-Karten',()=>reviewDeck(grammarCards(),'Grammatik')),btn('Wortkarten',flash),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(words.filter(w=>state.saved[w.id])))),
+ card(el('h2','Contextual case practice'),note('Choose der, die, das, den, dem or des in complete sentences using available noun forms.'),btn('Practice articles in context',caseSession,'primary')),
  card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
  card(el('h2','Schreiben'),note('Übersetze englische Wörter ins Deutsche.'),btn('Schreibtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(questionWord)),'primary')),
  card(el('h2','Hören'),note('Höre deutsche Wörter und schreibe sie auf. Benötigt eine lokale deutsche Stimme.'),btn('Hörtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(w=>({skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}))),'primary')),
@@ -393,6 +455,23 @@ const prompts={
  'Gespräch':'Act as a friendly German conversation tutor. Reply in German at the selected level and ask one question. Briefly correct important mistakes in English.',
  'Aufgabe erstellen':'Create one short German exercise at the selected level based on the topic. Give the exercise first, then a clearly labeled answer and explanation.'
 };
+function writingLab(){
+ const input=el('textarea');input.placeholder='Write a German sentence here …';input.maxLength=5000;
+ const results=el('div','','grammar-content');results.setAttribute('aria-live','polite');
+ function check(){
+  results.replaceChildren();let issues=StudioLearning.writingChecks(input.value);
+  if(!issues.length){results.append(note('No issues found by these limited spelling and capitalization rules.'));return}
+  for(const issue of issues){
+   results.append(card(el('strong',issue.reason),note(issue.original+' → '+issue.replacement),btn('Apply suggestion',()=>{
+    if(input.value.slice(issue.start,issue.start+issue.original.length)!==issue.original){check();return}
+    input.setRangeText(issue.replacement,issue.start,issue.start+issue.original.length,'end');check();
+   })));
+  }
+ }
+ input.oninput=()=>results.replaceChildren();
+ return card(el('h2','Offline writing check'),note('Checks a small set of common spelling, repetition and capitalization issues. Text stays in this screen. It is not a full grammar review.'),input,
+  row(btn('Check writing',check,'primary'),btn('Clear text',()=>{input.value='';results.replaceChildren()})),results);
+}
 function tutor(){
  let select=(options,value,fn)=>{let s=el('select');options.forEach(([v,l])=>{let o=el('option',l);o.value=v;s.append(o)});s.value=value;s.onchange=()=>fn(s.value);return s};
  let ms=el('span','Qwen 2.5 · 0.5B · 8-bit (~0.5 GB)','tag');
@@ -401,7 +480,7 @@ function tutor(){
  let status=el('p',aiError||aiStatus||'Noch kein Modell geladen.','st-note');status.id='st-ai-status';status.setAttribute('role','status');
  let setup=card(el('h2','Lokales KI-Modell'),note('Das kleine Modell läuft auf der CPU deines Geräts. Die tatsächliche Geschwindigkeit hängt vom Gerät ab.'),note('Beim Laden werden Bibliothek und Modell von jsDelivr / Hugging Face heruntergeladen. Das kann viel Datenvolumen und Arbeitsspeicher benötigen. Keine API-Gebühr.'),
  row(ms,ds),row(aiState==='ready'||aiState==='loading'?btn('Entladen / Abbrechen',()=>{stop();render()}):btn('Modell herunterladen und starten',loadAI,'primary')),status);
- add(body,el('h1','KI Tutor'),setup);
+ add(body,el('h1','KI Tutor'),writingLab(),setup);
  let ts=select(tasks.map(t=>[t,t]),task,v=>task=v);
  let input=el('textarea');input.placeholder='Schreibe deinen Text oder deine Frage …';input.value=lastInput;input.maxLength=1800;input.oninput=()=>lastInput=input.value;
  let ask=btn(busy?'Denke nach …':'KI fragen',()=>{

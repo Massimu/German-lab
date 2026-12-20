@@ -55,3 +55,16 @@ its sync settings only. Remove the corresponding encrypted file from the
 user's private GitHub repository separately if it should also be deleted.
 Git history can retain previous versions. Other devices keep their local copies
 until removed there. Never delete an entire repository to reset a profile.
+
+## Daily learning and writing
+
+Home includes a configurable daily goal, local-calendar streak and guided
+sessions. Training includes contextual article exercises based on available noun
+forms. The AI Tutor page also has a limited offline writing checker for common
+spelling, repetition and sentence capitalization. Suggestions are applied only
+on request. Text is held in the page and is not included in progress backups.
+The checker does not replace a full grammar assessment.
+
+Profile encryption writes are coalesced during rapid practice. Browser storage
+can still be cleared by the device, so keep an encrypted backup. Sync requires
+an unlocked profile and an active connection.

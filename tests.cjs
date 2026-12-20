@@ -136,3 +136,30 @@ test('adaptive practice prioritizes mistakes and due cards',()=>{
  const ranked=k.prioritize(qs,{mistakes:{'Grammatik|b':{}},cards:{'review:Grammatik:c':{due:1}},now:10,random:()=>0});
  assert.deepEqual(ranked.map(q=>q.id),['b','c','a']);
 });
+test('contextual cases preserve noun form IDs and correct articles',()=>{
+ require('./lexicon.js');const l=require('./learning.js');
+ const w={id:'house',de:'Haus',article:'das',en:'house'},f=LexiconStudio.nounForms(w);
+ const q=l.caseExercise(w,f,'plural',2);
+ assert.equal(q.id,'form|house|plural|2');assert.equal(q.answer,'den');assert.match(q.prompt,/Häusern/);
+ assert.equal(l.caseExercise(w,f,'singular',3).answer,'des');
+ assert.equal(l.caseExercise(w,{},'singular',0),null);
+});
+test('daily summaries and streaks use local calendar days',()=>{
+ const l=require('./learning.js'),now=new Date(2026,11,20,12),prev=new Date(2026,11,19,23);
+ const events=[{skill:'Wort',at:+now},{skill:'Grammatik',at:+prev}];
+ assert.equal(l.dailySummary(events,now).Wort,1);
+ assert.equal(l.dailySummary(events,now).Grammatik,0);assert.equal(l.streak(events,now),2);
+});
+test('offline writing suggestions point to exact original text',()=>{
+ const l=require('./learning.js'),s='ich ich habe vileicht Zeit.';
+ const issues=l.writingChecks(s);
+ assert.ok(issues.some(i=>i.replacement==='vielleicht'));
+ assert.ok(issues.some(i=>i.reason==='Repeated word'));
+ assert.ok(issues.every(i=>s.slice(i.start,i.start+i.original.length)===i.original));
+});
+test('vocabulary themes link only to available dictionary entries',()=>{
+ const l=require('./learning.js');
+ const words=[{de:'Haus',id:'1'},{de:'Tür',id:'2'}];
+ assert.deepEqual(l.themeWords(l.themes[0],words).map(w=>w.id),['1','2']);
+ assert.equal(new Set(l.themes.map(t=>t.id)).size,l.themes.length);
+});
