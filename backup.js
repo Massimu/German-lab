@@ -26,13 +26,29 @@
   let plain;try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:AAD},k,bytes(envelope.ciphertext))}catch(_){throw Error('Passwort falsch oder Backup beschädigt.')}
   return JSON.parse(decoder.decode(plain));
  }
+ // Keep credentials out of errors and distinguish the actual failed API operation.
  async function request(url,token,options={}){
-  const res=await fetch('https://api.github.com'+url,{...options,cache:'no-store',credentials:'omit',headers:{
-   Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',
-   ...(options.body?{'Content-Type':'application/json'}:{})}});
-  if(res.status===404&&options.allowMissing)return null;
-  if(!res.ok){if(res.status===409||res.status===422)throw Error('GitHub-Konflikt. Bitte erneut versuchen.');
-   throw Error('GitHub-Fehler '+res.status+'. Token und Rechte prüfen.')}
+  const {allowMissing=false,stage='GitHub request',...fetchOptions}=options;
+  let res;
+  try{
+   res=await fetch('https://api.github.com'+url,{...fetchOptions,cache:'no-store',credentials:'omit',headers:{
+    Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28',
+    ...(fetchOptions.body?{'Content-Type':'application/json'}:{})}});
+  }catch(_){throw Error(stage+': could not reach GitHub. Check your internet connection and try again.')}
+  if(res.status===404&&allowMissing)return null;
+  if(!res.ok){
+   let message='';try{message=String((await res.json()).message||'').split(token).join('[redacted]').replace(/(?:github_pat_|ghp_|gho_|ghu_|ghs_|ghr_)[A-Za-z0-9_]+/g,'[redacted]').slice(0,350)}catch(_){}
+   const header=name=>res.headers?.get?.(name);
+   let hint='Check the repository and token.';
+   if(res.status===401)hint='Token is invalid, expired or revoked. Generate a new fine-grained token.';
+   else if(res.status===403||res.status===429){
+    if(res.status===429||header('x-ratelimit-remaining')==='0'||/rate limit|abuse/i.test(message))hint='GitHub is rate limiting requests. Wait and retry later.';
+    else hint='Check token Resource owner, selected private repository, and Repository permissions → Contents → Read and write (Metadata: read).';
+   }else if(res.status===404)hint='Repository or file not found. Make sure the token includes this private repository and the default branch has an initial README commit.';
+   else if(res.status===409)hint='GitHub conflict. Ensure the repository has an initial commit, then retry.';
+   else if(res.status===422)hint='GitHub rejected the request. Check branch rules or concurrent writes and retry.';
+   throw Error(stage+' (GitHub '+res.status+')'+(message?': '+message+'.':'.')+' '+hint);
+  }
   return res.json();
  }
  function normalizeRepo(repo){
@@ -44,14 +60,14 @@
  async function repoInfo(repo,token){
   if(!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo)||repo.includes('..'))throw Error('Repository als Besitzer/Name eingeben.');
   if(!token)throw Error('GitHub-Token eingeben.');
-  const info=await request('/repos/'+repo,token);
+  const info=await request('/repos/'+repo,token,{stage:'Verify private repository'});
   if(info.private!==true)throw Error('Nur private Backup-Repositories sind erlaubt.');
   if(!info.default_branch)throw Error('Das private Repository braucht einen initialen Commit.');
   return info;
  }
  // The authenticated GitHub numeric ID is stable across username changes.
  async function userInfo(token){
-  const u=await request('/user',token);
+  const u=await request('/user',token,{stage:'Verify GitHub account'});
   if(!Number.isSafeInteger(u.id)||u.id<=0)throw Error('GitHub-Konto konnte nicht geprüft werden.');
   return {id:u.id,login:u.login};
  }
@@ -61,7 +77,7 @@
   return '/contents/users/'+id+'/profiles/'+profileId.toLowerCase()+'/progress.enc.json';
  }
  async function existing(repo,token,branch,file){
-  return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true});
+  return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true,stage:'Read encrypted progress'});
  }
  // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
  async function syncRead(repo,token,password,profileId,recovery=false){
@@ -71,7 +87,7 @@
   if(!f)return {user,sha:null,state:null};
   if(f.type!=='file'||!f.sha)throw Error('Backup-Pfad ist keine Datei.');
   let content=f.content;
-  if(!content||f.encoding!=='base64')content=(await request('/repos/'+repo+'/git/blobs/'+f.sha,token)).content;
+  if(!content||f.encoding!=='base64')content=(await request('/repos/'+repo+'/git/blobs/'+f.sha,token,{stage:'Read encrypted backup content'})).content;
   const envelope=JSON.parse(decoder.decode(bytes(content.replace(/\s/g,''))));
   if(recovery&&!envelope.recovery)throw Error('No recovery key was configured for this backup.');
   const state=await decrypt(recovery?envelope.recovery:envelope,password);
@@ -90,17 +106,25 @@
   }
   const body={message:'Sync encrypted learning progress',content:b64(encoder.encode(JSON.stringify(envelope))),branch:info.default_branch};
   if(expectedSha)body.sha=expectedSha;
-  const result=await request('/repos/'+repo+userFile(user.id,profileId),token,{method:'PUT',body:JSON.stringify(body)});
+  const result=await request('/repos/'+repo+userFile(user.id,profileId),token,{method:'PUT',body:JSON.stringify(body),stage:'Write encrypted progress'});
   if(!result.content?.sha)throw Error('GitHub hat keine Datei-ID zurückgegeben.');
   return {user,sha:result.content.sha};
  }
  async function listProfiles(repo,token){
   repo=normalizeRepo(repo);
   await repoInfo(repo,token);const user=await userInfo(token);
-  const items=await request('/repos/'+repo+'/contents/users/'+user.id+'/profiles',token,{allowMissing:true});
+  const items=await request('/repos/'+repo+'/contents/users/'+user.id+'/profiles',token,{allowMissing:true,stage:'Find existing profiles'});
   if(items&&!Array.isArray(items))throw Error('Invalid profile directory.');
   return (items||[]).filter(x=>x.type==='dir'&&validProfileId(x.name)).map(x=>x.name);
  }
- const api={normalizeRepo,listProfiles,encrypt,decrypt,userInfo,syncRead,syncWrite,validProfileId};
+ // Read-only preflight; writing is verified only by the actual encrypted backup.
+ async function checkConnection(repo,token){
+  repo=normalizeRepo(repo);token=String(token||'').trim();
+  const info=await repoInfo(repo,token),user=await userInfo(token);
+  const items=await request('/repos/'+repo+'/contents?ref='+encodeURIComponent(info.default_branch),token,{stage:'Read repository contents'});
+  if(!Array.isArray(items))throw Error('The repository root is not readable.');
+  return {login:user.login,repo:info.full_name||repo,branch:info.default_branch};
+ }
+ const api={checkConnection,normalizeRepo,listProfiles,encrypt,decrypt,userInfo,syncRead,syncWrite,validProfileId};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

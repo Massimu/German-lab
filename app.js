@@ -633,17 +633,23 @@ function syncPanel(){
   let connect=btn('Sync aktivieren',async()=>{
    if(!repo.value.trim()||!token.value){msg.textContent='Repository und Token fehlen.';return}
    if(!AtlasBackup.validProfileId(profileId.value.trim())){msg.textContent='Bitte eine gültige Profil-ID eingeben.';return}
-   const c=cloud;connect.disabled=true;msg.textContent='Prüfe GitHub …';
+   const c=cloud;connect.disabled=true;check.disabled=true;msg.textContent='Prüfe GitHub …';
    try{
     const target=AtlasBackup.normalizeRepo(repo.value);let r=await c.inspect(target,token.value,profileId.value.trim()),choice=null;
     if(r.state){if(!confirm('Vorhandenes GitHub-Backup übernehmen und lokalen Fortschritt ersetzen? Das Backup muss mit diesem Profilpasswort verschlüsselt sein.'))return;choice='remote';}
     await c.connect(target,token.value,choice,profileId.value.trim(),previousKey||null);token.value='';draw();
    }catch(e){msg.textContent=e.message||'Sync konnte nicht aktiviert werden.'}
-   finally{connect.disabled=false}
+   finally{connect.disabled=false;check.disabled=false}
   },'primary');
+  let check=btn('Test connection',async()=>{
+   check.disabled=true;connect.disabled=true;msg.textContent='Checking repository and token …';
+   try{const c=await AtlasBackup.checkConnection(repo.value,token.value);msg.textContent='Connected as '+c.login+' to '+c.repo+' ('+c.branch+'). Read access confirmed. Write access will be verified during sync.'}
+   catch(e){msg.textContent=e.message}
+   finally{check.disabled=false;connect.disabled=false}
+  });
   add(content,note('Verwende ein separates privates Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Der Token wird lokal verschlüsselt gespeichert. Auf jedem Gerät einmal verbinden.'),
    el('label','Privates Repository'),repo,el('label','GitHub Token'),token,
-   el('label','Profil-ID'),profileId,note('Use the same profile ID to reconnect or move your existing profile. Existing backups require explicit restoration.'),row(connect,changing?btn('Cancel',draw):null),msg);
+   el('label','Profil-ID'),profileId,note('Use the same profile ID to reconnect or move your existing profile. Existing backups require explicit restoration.'),row(connect,check,changing?btn('Cancel',draw):null),msg);
  }
  draw();d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
@@ -733,16 +739,22 @@ function accountForm(initialMode='register'){
  let mode=el('select');mode.setAttribute('aria-label','Account action');for(const [v,t] of [['register','Create account'],['recover','Sign in / recover']]){let o=el('option',t);o.value=v;mode.append(o)}mode.value=initialMode;
  let trust=trustChoice(),recoverFields=add(el('div'),il,pid,kl,recovery),repeatWrap=add(el('div','','account-field'),repeatLabel,repeat);
  let help=el('details','','account-help');let makeLink=(text,url)=>{let a=el('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a};
- let steps=el('ol');for(const [text,link] of [['Create a private repository and initialize it with a README.',makeLink('Create repository','https://github.com/new')],['Generate a fine-grained token for only that repository. Set Contents to read and write.',makeLink('Create token','https://github.com/settings/personal-access-tokens/new')],['Enter the repository and token below. Keep your recovery key in a safe place.',null]])steps.append(add(el('li'),el('span',text+' '),link));
+ let steps=el('ol');for(const [text,link] of [['Create a private repository and initialize it with a README.',makeLink('Create repository','https://github.com/new')],['Generate a fine-grained token: choose your GitHub account as Resource owner, Only select repositories, select your private repository, then set Repository permissions → Contents → Read and write (Metadata is read-only).',makeLink('Create token','https://github.com/settings/personal-access-tokens/new')],['Enter the repository and token below. Keep your recovery key in a safe place.',null]])steps.append(add(el('li'),el('span',text+' '),link));
  add(help,el('summary','First time? Connect your private GitHub'),steps);
  const change=()=>{const register=mode.value==='register';repeatWrap.hidden=!register;recoverFields.hidden=register;pass.autocomplete=register?'new-password':'current-password';name.required=register;nl.textContent=register?'Display name':'Display name (optional)';submit.textContent=register?'Create account & connect':'Sign in / restore';};mode.onchange=change;
  let status=note('');status.setAttribute('role','status');
+ let check=btn('Test connection',async()=>{
+  check.disabled=true;submit.disabled=true;status.textContent='Checking repository and token …';
+  try{const c=await AtlasBackup.checkConnection(repo.value,token.value);status.textContent='Connected as '+c.login+' to '+c.repo+' ('+c.branch+'). Read access confirmed. Write access will be verified when sharing encrypted progress.'}
+  catch(e){status.textContent=e.message}
+  finally{check.disabled=false;submit.disabled=false}
+ });
  let submit=btn('Continue',async()=>{
   let n=name.value.trim(),pw=pass.value,r=repo.value.trim(),t=token.value.trim(),id=pid.value.trim()||null;
   if((mode.value==='register'&&!n)||Array.from(pw).length<6||!r||!t){status.textContent='Enter a password of at least 6 characters, private repository and token (and a name for a new account).';return}
   if(mode.value==='register'&&pw!==repeat.value){status.textContent='Passwords do not match.';return}
   try{r=AtlasBackup.normalizeRepo(r)}catch(e){status.textContent=e.message;return}
-  submit.disabled=true;status.textContent='Checking private repository …';
+  submit.disabled=true;check.disabled=true;status.textContent='Checking private repository …';
   try{
    let remoteId;
    if(mode.value==='recover'){
@@ -792,11 +804,11 @@ function accountForm(initialMode='register'){
     throw Error(e.message+' Registration was not completed locally. If a backup was created, use Sign in / recover.');
    }
   }catch(e){status.textContent=e.message}
-  finally{submit.disabled=false}
+  finally{submit.disabled=false;check.disabled=false}
  },'primary');
  add(pc,el('h2','Your learning account'),note('Your progress belongs to you. Connect your own private GitHub repository once on each device; the public application does not store user data.'),mode,help,
  add(el('div','','account-field'),nl,name),add(el('div','','account-field'),pl,pass),repeatWrap,
- add(el('div','','account-field'),rl,repo),add(el('div','','account-field'),tl,token),recoverFields,trust.label,note('Only remember your own locked device. A longer unique password is safer.'),row(submit,btn('Back',profileMenu)),status);change();
+ add(el('div','','account-field'),rl,repo),add(el('div','','account-field'),tl,token),recoverFields,trust.label,note('Only remember your own locked device. A longer unique password is safer.'),row(submit,check,btn('Back',profileMenu)),status);change();
 }
 function profileForm(){accountForm()}
 pb.onclick=()=>{profileMenu();pd.showModal()};

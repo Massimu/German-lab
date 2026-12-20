@@ -219,3 +219,23 @@ test('combining device learning histories preserves independent events and most 
  const b={version:1,level:'B1',cards:{x:{due:8,days:3,last:4}},events:[{eventId:'b',skill:'Wort',id:'x',ok:true,at:2}],saved:{y:true},mistakes:{}};
  const m=mergeProgress(a,b);assert.equal(m.events.length,2);assert.equal(m.cards.x.last,4);assert.deepEqual(m.saved,{x:true,y:true});assert.equal(m.level,'A1');assert.equal(m.mistakes['Wort|x'],undefined);
 });
+
+test('GitHub connection preflight identifies read access and explains permission errors without leaking token',async()=>{
+ const original=global.fetch,secret='github_pat_this_is_test_secret';
+ let fail=null,method;
+ global.fetch=async(url,opt)=>{
+  method=opt.method;
+  const path=new URL(url).pathname;
+  const data=path==='/user'?{id:123,login:'me'}:path.endsWith('/contents')?[]:{private:true,full_name:'me/private',default_branch:'main'};
+  if(path.endsWith('/contents')&&fail)return {ok:false,status:fail,json:async()=>({message:'Resource not accessible by personal access token '+secret}),headers:{get:()=>null}};
+  return {ok:true,status:200,json:async()=>data};
+ };
+ try{
+  assert.deepEqual(await backup.checkConnection('https://github.com/me/private.git',secret),{login:'me',repo:'me/private',branch:'main'});
+  assert.equal(method,undefined);
+  fail=403;
+  await assert.rejects(backup.checkConnection('me/private',secret),e=>e.message.includes('Read repository contents (GitHub 403)')&&e.message.includes('Read and write')&&!e.message.includes(secret));
+  fail=429;
+  await assert.rejects(backup.checkConnection('me/private',secret),/rate limiting/);
+ }finally{global.fetch=original}
+});
