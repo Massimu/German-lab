@@ -81,19 +81,28 @@
  // Legacy backups are read only after an explicit user choice.
  const pullLegacy=(repo,token,password)=>readBackup(repo,token,password,true);
  // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
- async function syncRead(repo,token,password,profileId){
+ async function syncRead(repo,token,password,profileId,recovery=false){
   const info=await repoInfo(repo,token),user=await userInfo(token);
   const f=await existing(repo,token,info.default_branch,userFile(user.id,profileId));
   if(!f)return {user,sha:null,state:null};
   if(f.type!=='file'||!f.sha)throw Error('Backup-Pfad ist keine Datei.');
   let content=f.content;
   if(!content||f.encoding!=='base64')content=(await request('/repos/'+repo+'/git/blobs/'+f.sha,token)).content;
-  const state=await decrypt(JSON.parse(decoder.decode(bytes(content.replace(/\s/g,'')))),password);
-  return {user,sha:f.sha,state};
+  const envelope=JSON.parse(decoder.decode(bytes(content.replace(/\s/g,''))));
+  if(recovery&&!envelope.recovery)throw Error('No recovery key was configured for this backup.');
+  const state=await decrypt(recovery?envelope.recovery:envelope,password);
+  let recoveryKey=null;
+  if(!recovery&&envelope.recoveryKeyWrapped)recoveryKey=(await decrypt(envelope.recoveryKeyWrapped,password)).key;
+  if(recovery)recoveryKey=password;
+  return {user,sha:f.sha,state,recoveryKey};
  }
- async function syncWrite(repo,token,password,state,expectedSha,profileId){
+ async function syncWrite(repo,token,password,state,expectedSha,profileId,recoveryKey){
   const info=await repoInfo(repo,token),user=await userInfo(token);
   const envelope=await encrypt(state,password);
+  if(recoveryKey){
+   envelope.recovery=await encrypt(state,recoveryKey);
+   envelope.recoveryKeyWrapped=await encrypt({key:recoveryKey},password);
+  }
   const body={message:'Sync encrypted learning progress',content:b64(encoder.encode(JSON.stringify(envelope))),branch:info.default_branch};
   if(expectedSha)body.sha=expectedSha;
   const result=await request('/repos/'+repo+userFile(user.id,profileId),token,{method:'PUT',body:JSON.stringify(body)});
