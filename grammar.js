@@ -196,7 +196,7 @@ function render(ctx){
    let feedback=note(''),next=btn('Weiter',()=>{i++;draw()},'primary');next.hidden=true;
    let check=btn('Prüfen',()=>{if(!answer.value.trim())return;let normalize=x=>x.trim().toLowerCase().replace(/ß/g,'ss');let ok=normalize(answer.value)===normalize(q.answer);if(ok)score++;event('Grammatik',q.id,ok,q.answer);feedback.textContent=(ok?'✓ Richtig. ':'Lösung: '+q.answer+' · ')+q.hint;answer.disabled=check.disabled=true;next.hidden=false},'primary');
    answer.onkeydown=e=>{if(e.key==='Enter'){if(next.hidden)check.click();else next.click()}};
-   add(d,card(el('p',q.prompt,'st-output'),answer,row(check,next),feedback));
+   add(d,card(el('p',q.prompt,'st-output'),answer,row(check,next),feedback,ctx.aiButton('Grammar practice',q.prompt+' · Rule: '+q.hint)));
   }
   d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
  }
@@ -217,7 +217,7 @@ function render(ctx){
     }else{
      const related=StudioKnowledge.topicIdsForQuestion(toQ(t)).slice(0,2).map(id=>StudioKnowledge.topics.find(x=>x.id===id)).filter(Boolean);
      const unit=StudioCourse.units.find(u=>u.grammar.includes(Number(t.id.slice(5))));
-     open(t.title,add(el('div','','grammar-content'),note('English · '+(StudioReview.english[Number(t.id.slice(5))]||t.title)),el('p',StudioReview.explanations[Number(t.id.slice(5))]||'','translation'),el('p',t.rule),el('p',t.example,'st-output'),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)),ctx.aiButton('Grammar lesson',t.title+' · '+t.rule+' · '+t.example)),related.length?row(...related.map(topic=>btn('Related topic: '+topic.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());ctx.topicDetail(topic)}))):null,unit?btn('Study in context: '+unit.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());state.level=unit.level;save();ctx.openUnit(unit)},'primary'):null));
+     open(t.title,add(el('div','','grammar-content'),note('English · '+(StudioReview.english[Number(t.id.slice(5))]||t.title)),el('p',StudioReview.explanations[Number(t.id.slice(5))]||'','translation'),el('p',t.rule),el('p',t.example,'st-output'),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)),btn(state.saved['grammar:'+t.id]?'Bookmarked':'Bookmark rule',()=>{state.saved['grammar:'+t.id]=true;save()}),ctx.aiButton('Grammar lesson',t.title+' · '+t.rule+' · '+t.example)),related.length?row(...related.map(topic=>btn('Related topic: '+topic.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());ctx.topicDetail(topic)}))):null,unit?btn('Study in context: '+unit.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());state.level=unit.level;save();ctx.openUnit(unit)},'primary'):null));
     }
    };
    let b=btn('',action,'grammar-tile');add(b,el('span',table?'TABELLE':'LEKTION','eyebrow'),el('strong',t.title),note(t.desc||t.rule));list.append(b);

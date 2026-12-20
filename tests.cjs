@@ -332,3 +332,21 @@ test('guided writing completion contributes to daily practice, separately from c
  const l=require('./learning.js'),now=new Date(2026,11,20,12),events=[{skill:'Schreibjournal',at:+now}];
  assert.equal(l.dailySummary(events,now).Schreibjournal,1);assert.equal(l.dailySummary(events,now).Schreiben,0);
 });
+
+test('extension curriculum adds 36 original linked lessons and 252 stable activities',()=>{
+ const E=require('./extension.js'),C=require('./course.js');
+ assert.equal(E.modules.length,36);assert.equal(E.questions.length,252);
+ assert.equal(new Set(E.questions.map(q=>q.id)).size,E.questions.length);
+ for(const l of ['B1','B2','C1','C2']) assert.equal(E.forLevel(l).length,8);
+ for(const m of E.modules){
+  assert.ok(C.units.some(u=>u.id===m.unitId&&u.level===m.level));
+  assert.ok(m.text.length>100&&m.writing.sample&&m.writing.prompt&&m.glossary.length===3);
+  assert.equal(m.questions.length,7);
+  for(const q of m.questions){assert.equal(E.find(q.id),q);assert.ok(q.answer&&q.hint);if(q.choices){assert.ok(q.choices.includes(q.answer));assert.equal(new Set(q.choices).size,q.choices.length)}}
+ }
+});
+test('personal phrases use valid deterministic dictionary identities and common writing errors are detected',()=>{
+ const D=require('./dictionary.js'),L=require('./learning.js');
+ const w=D.studyWord({de:'in Betracht kommen',type:'phrase',article:'',senses:['be worth considering']});assert.ok(D.validWord(w));
+ const errors=L.writingChecks('Es gibht uwei zimmer.');assert.ok(errors.some(e=>e.replacement==='gibt'));assert.ok(errors.some(e=>e.replacement==='zwei'));assert.ok(errors.some(e=>e.replacement==='Zimmer'));
+});

@@ -21,7 +21,8 @@ self.onmessage=async({data})=>{
    let out=result?.[0]?.generated_text;
    if(Array.isArray(out))out=out[out.length-1]?.content;
    out=String(out||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
-   self.postMessage({kind:'answer',text:out||'Keine Antwort. Versuche eine kürzere Eingabe.'});
+   if(!out)throw Error('The model returned an empty answer. Try a shorter request.');
+   self.postMessage({kind:'answer',jobId:data.jobId,text:out});
   }
  }catch(e){self.postMessage({kind:'error',text:String(e?.message||e)});}
 };

@@ -27,13 +27,13 @@ function streak(events,now=new Date()){
  return n;
 }
 // Conservative suggestions only. Free text is processed in memory and never saved.
-const typos={vileicht:'vielleicht',vielleichtt:'vielleicht',warscheinlich:'wahrscheinlich',warscheinlig:'wahrscheinlich',nähmlich:'nämlich',nämlichh:'nämlich',garnicht:'gar nicht',immernoch:'immer noch',wiederspiegeln:'widerspiegeln',interesant:'interessant'};
+const typos={gibht:'gibt',uwei:'zwei',zimer:'Zimmer',wihnung:'Wohnung',gesprächh:'Gespräch',vileicht:'vielleicht',vielleichtt:'vielleicht',warscheinlich:'wahrscheinlich',warscheinlig:'wahrscheinlich',nähmlich:'nämlich',nämlichh:'nämlich',garnicht:'gar nicht',immernoch:'immer noch',wiederspiegeln:'widerspiegeln',interesant:'interessant'};
 function writingChecks(text){
  const out=[];
  const add=(start,original,replacement,reason)=>out.push({start,original,replacement,reason});
  for(const m of text.matchAll(/\b([\p{L}]+)\s+\1\b/giu))add(m.index,m[0],m[1],'Repeated word');
  for(const m of text.matchAll(/[\p{L}]+/gu)){
-  const correction=typos[m[0].toLowerCase()];
+  const correction=typos[m[0].toLowerCase()]||({zimmer:'Zimmer',wohnung:'Wohnung',bahnhof:'Bahnhof',fahrkarte:'Fahrkarte',kühlschrank:'Kühlschrank',wasserkocher:'Wasserkocher',zahnarzt:'Zahnarzt'})[m[0]];
   if(correction){
    const replacement=m[0][0]===m[0][0].toUpperCase()?correction[0].toUpperCase()+correction.slice(1):correction;
    add(m.index,m[0],replacement,'Common spelling');

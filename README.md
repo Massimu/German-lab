@@ -121,3 +121,27 @@ code and lessons: GPL-3.0-or-later. Qwen and Transformers.js: Apache 2.0; ONNX
 Runtime: MIT. See `LICENSE`, `sources/` and `vendor/` for source/license files.
 `build_dictionary.py` rebuilds the reference from the bundled Apertium source;
 `build_vocab.py` documents the vocabulary extraction.
+
+## Contextual tutor and extended curriculum
+
+The same optional local worker powers explanations from lessons, flashcards,
+quiz feedback, reading and guided writing. Contextual answers are rendered
+alongside the draft or in a dialog without leaving the exercise. First-time
+model download requires an explicit start; subsequent requests reuse the
+running model. No prompt or response is sent to a hosted AI API. Prompts are
+not included in progress backups; only completed-response counts and explicitly
+saved study material are stored. The small model may be inaccurate,
+particularly for advanced grammar, and answers should be checked.
+
+Select study text to translate, explain, hear, save an expression or bookmark a
+related grammar lesson. Exact dictionary and curated phrase translations are
+available without AI. Native text selection behavior depends on the device.
+The extended curriculum adds 36 original lessons (2 at A1, 2 at A2, 8 each
+at B1/B2/C1/C2), 108 contextual expressions, 252 graded-reference activities,
+and 36 self-assessed guided writing prompts. Original course units are retained.
+The new content participates in adaptive practice, flashcards, mistakes and
+encrypted profile sync. Neither the original frequency bands nor this authored
+curriculum constitute an exhaustive or independently certified CEFR syllabus.
+
+Run `python3 build_app.py`, `node --test tests.cjs` and `node ui-smoke.cjs`
+after editing. The smoke test simulates model responses (not actual inference).

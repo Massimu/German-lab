@@ -2,7 +2,7 @@
 (function(root){
 'use strict';
 const types={n:'n',vblex:'vblex',adj:'adj',adv:'adv',pr:'pr',prn:'pron',det:'det',
- cnjcoo:'conj',cnjsub:'conj',cnjadv:'conj',num:'num',ij:'ij',preadv:'adv',post:'pr',predet:'det'};
+ cnjcoo:'conj',cnjsub:'conj',cnjadv:'conj',num:'num',phrase:'phrase',ij:'ij',preadv:'adv',post:'pr',predet:'det'};
 function normalize(s){return String(s).normalize('NFC').toLowerCase().replace(/ß/g,'ss').trim()}
 // Parse the bundled Apertium bilingual source locally. LR-only pairs translate
 // English to German and are excluded from this German-to-English reference.
