@@ -49,7 +49,7 @@ function create({id,password,getState,valid,apply,onStatus}){
     baseline(remote.sha,await digest(remote.state));
    }else if(action==='push'){
     if(!active)return;
-    const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,snapshot,remote.sha,config.profileId);
+    const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,snapshot,remote.sha,config.profileId,config.recoveryKey);
     if(!active)return;baseline(saved.sha,hash);
     if(await digest(getState())!==hash)again=true;
    }
@@ -67,6 +67,18 @@ function create({id,password,getState,valid,apply,onStatus}){
  }
  // Initial connection never replaces an existing remote backup without an explicit choice.
  async function inspect(repo,token,profileId){return AtlasBackup.syncRead(repo,token,password,profileId)}
+ function newRecoveryKey(){return Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')}
+ async function enableRecovery(){
+  if(!config||running)throw Error('Sync is not ready.');
+  if(config.recoveryKey)return config.recoveryKey;
+  await run();
+  if(conflict||!config)throw Error('Resolve sync conflicts first.');
+  const c=config,remote=await AtlasBackup.syncRead(c.repo,c.token,password,c.profileId);
+  if(!remote.state||await digest(remote.state)!==await digest(getState()))throw Error('Sync the latest progress first.');
+  const recoveryKey=newRecoveryKey();
+  const saved=await AtlasBackup.syncWrite(c.repo,c.token,password,remote.state,remote.sha,c.profileId,recoveryKey);
+  await store({...c,recoveryKey});baseline(saved.sha,await digest(remote.state));return recoveryKey;
+ }
  async function connect(repo,token,choice,profileId=id){
   if(running)throw Error('Sync läuft bereits.');
   const remote=await inspect(repo,token,profileId);
@@ -78,7 +90,7 @@ function create({id,password,getState,valid,apply,onStatus}){
    const snap=copy(getState()),hash=await digest(snap);
    const saved=await AtlasBackup.syncWrite(repo,token,password,snap,null,profileId);baseline(saved.sha,hash);
   }
-  await store({repo,token,profileId});set('Synchronisiert');schedule();
+  await store({repo,token,profileId,recoveryKey:remote.recoveryKey||null});set('Synchronisiert');schedule();
  }
  // Move an older account-wide backup into this profile's folder. Keep the old file.
  async function migrate(){
@@ -97,7 +109,7 @@ function create({id,password,getState,valid,apply,onStatus}){
  }
  function disconnect(){clearTimeout(timer);localStorage.removeItem(CONFIG+id);localStorage.removeItem(META+id);config=null;set('Nicht eingerichtet')}
  function close(){active=false;clearTimeout(timer);clearInterval(interval);config=null}
- return {start,schedule,run,inspect,connect,migrate,disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
+ return {start,schedule,run,inspect,connect,migrate,enableRecovery,get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
 }
 const api={create,decision,digest};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioSync=api;
