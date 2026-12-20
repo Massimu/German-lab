@@ -1,5 +1,5 @@
 /* Increment VERSION on every release that changes cached files. */
-const VERSION='v12';
+const VERSION='v14';
 const PREFIX='deutsch-studio:'+new URL(self.registration.scope).pathname+':';
 const CACHE=PREFIX+VERSION;
 const FILES=['./','./index.html','./style.css','./boot.js','./app.js','./backup.js','./grammar.js','./lexicon.js','./review.js','./device.js','./ui-en.js','./sync.js','./manifest.webmanifest','./assets/icon.svg','./LICENSE','./data/studio.json'];
