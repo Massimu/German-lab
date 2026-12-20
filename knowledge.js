@@ -13,6 +13,20 @@ const topics=[
  ['passive','Passive and alternatives','B1',[39,40,53,54,63,64],['verbs']],
  ['style','Advanced style and register','B2',[56,65,70,71,76,78,79,80,81,83],['sentences','adjectives']]
 ].map(([id,title,level,chapters,requires])=>({id,title,level,chapters,requires}));
+// Cross-link applied lessons to the relevant grammatical foundations.
+const links=['articles','articles','prepositions','style','prepositions','verbs',
+ 'prepositions','verbs','verbs','sentences','adjectives','prepositions',
+ 'articles','sentences','sentences','pronouns','adjectives','pronouns',
+ 'passive','subjunctive','adjectives','prepositions','prepositions','sentences',
+ 'style','negation','sentences','sentences','passive','prepositions',
+ 'sentences','verbs','sentences','adjectives','sentences','style'];
+links.forEach((id,i)=>topics.find(t=>t.id===id).chapters.push(84+i));
+// Additional reference paths connect the expanded lessons by teaching level.
+for(const [i,level] of ['A1','A2','B1','B2','C1','C2'].entries()){
+ topics.push({id:'extension-'+level,title:level+' · Applied grammar',level,
+  chapters:Array.from({length:6},(_,j)=>84+i*6+j),
+  requires:i?['extension-'+['A1','A2','B1','B2','C1'][i-1]]:['articles']});
+}
 function questions(topic,chapters){
  const ids=new Set(topic.chapters.map(n=>'gram:'+n));
  return chapters.filter(g=>ids.has(g.id)).map(g=>({skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule,level:g.level}));

@@ -79,7 +79,7 @@ function create({id,password,getState,valid,apply,onStatus}){
   const saved=await AtlasBackup.syncWrite(c.repo,c.token,password,remote.state,remote.sha,c.profileId,recoveryKey);
   await store({...c,recoveryKey});baseline(saved.sha,await digest(remote.state));return recoveryKey;
  }
- async function connect(repo,token,choice,profileId=id){
+ async function connect(repo,token,choice,profileId=id,initialRecoveryKey=null){
   if(running)throw Error('Sync läuft bereits.');
   const remote=await inspect(repo,token,profileId);
   if(remote.state&&!valid(remote.state))throw Error('Ungültiger Fortschritt auf GitHub.');
@@ -88,9 +88,9 @@ function create({id,password,getState,valid,apply,onStatus}){
   if(remote.state){await apply(copy(remote.state));baseline(remote.sha,await digest(remote.state));}
   else{
    const snap=copy(getState()),hash=await digest(snap);
-   const saved=await AtlasBackup.syncWrite(repo,token,password,snap,null,profileId);baseline(saved.sha,hash);
+   const saved=await AtlasBackup.syncWrite(repo,token,password,snap,null,profileId,initialRecoveryKey);baseline(saved.sha,hash);
   }
-  await store({repo,token,profileId,recoveryKey:remote.recoveryKey||null});set('Synchronisiert');schedule();
+  await store({repo,token,profileId,recoveryKey:remote.recoveryKey||initialRecoveryKey||null});set('Synchronisiert');schedule();
  }
  // Move an older account-wide backup into this profile's folder. Keep the old file.
  async function migrate(){

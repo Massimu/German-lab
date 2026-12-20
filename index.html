@@ -18,32 +18,7 @@ installButton.onclick=async()=>{if(installPrompt){installPrompt.prompt();await i
 addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null;});
 document.getElementById('close-install').onclick=()=>document.getElementById('install-dialog').close();
 </script>
-<script id="st-worker" type="text/plain">
-let generator=null;
-const CDN='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-const MODELS={small:'onnx-community/Qwen2.5-0.5B-Instruct'};
-self.onmessage=async({data})=>{
- try{
-  if(data.kind==='init'){
-   const {pipeline,env}=await import(CDN);
-   env.allowLocalModels=false;env.useBrowserCache=true;
-   if(env.backends?.onnx?.wasm){env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;}
-   generator=await pipeline('text-generation',MODELS[data.model],{
-    dtype:'q8',device:'wasm',
-    progress_callback:p=>self.postMessage({kind:'progress',file:p.file||p.name||'',progress:p.progress,status:p.status})
-   });
-   self.postMessage({kind:'ready'});
-  }else if(data.kind==='ask'){
-   if(!generator)throw Error('Modell ist nicht geladen.');
-   const result=await generator(data.messages,{max_new_tokens:320,do_sample:false,return_full_text:false});
-   let out=result?.[0]?.generated_text;
-   if(Array.isArray(out))out=out[out.length-1]?.content;
-   out=String(out||'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
-   self.postMessage({kind:'answer',text:out||'Keine Antwort. Versuche eine kürzere Eingabe.'});
-  }
- }catch(e){self.postMessage({kind:'error',text:String(e?.message||e)});}
-};
-</script>
+
 <pre id="st-license" hidden>Lizenz siehe LICENSE</pre><pre id="st-build-source" hidden>siehe build_vocab.py</pre>
-<script src="./ui-en.js"></script><script src="./device.js"></script><script src="./review.js"></script><script src="./sync.js"></script><script src="./lexicon.js"></script><script src="./grammar.js"></script><script src="./knowledge.js"></script><script src="./learning.js"></script><script src="./backup.js"></script><script src="./boot.js"></script>
+<script src="./ui-en.js"></script><script src="./device.js"></script><script src="./review.js"></script><script src="./sync.js"></script><script src="./lexicon.js"></script><script src="./grammar.js"></script><script src="./extra-grammar.js"></script><script src="./knowledge.js"></script><script src="./learning.js"></script><script src="./dictionary.js"></script><script src="./backup.js"></script><script src="./boot.js"></script>
 </body></html>

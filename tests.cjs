@@ -120,7 +120,7 @@ test('encrypted sync uses private per-user paths and detects divergent devices',
  }
 });
 test('knowledge graph covers lessons and has valid prerequisite links',()=>{
- require('./grammar.js');const k=require('./knowledge.js'),chapters=globalThis.GrammarStudio.chapters;
+ require('./grammar.js');globalThis.GrammarStudio.chapters.push(...require('./extra-grammar.js'));const k=require('./knowledge.js'),chapters=globalThis.GrammarStudio.chapters;
  const ids=new Set(k.topics.map(t=>t.id)),covered=new Set();
  assert.equal(ids.size,k.topics.length);
  for(const t of k.topics){
@@ -162,4 +162,19 @@ test('vocabulary themes link only to available dictionary entries',()=>{
  const words=[{de:'Haus',id:'1'},{de:'Tür',id:'2'}];
  assert.deepEqual(l.themeWords(l.themes[0],words).map(w=>w.id),['1','2']);
  assert.equal(new Set(l.themes.map(t=>t.id)).size,l.themes.length);
+});
+test('expanded grammar has six lessons per level with valid answers',()=>{
+ const lessons=require('./extra-grammar.js');
+ assert.equal(lessons.length,36);
+ for(const level of data.levels)assert.equal(lessons.filter(g=>g.level===level).length,6);
+ assert.ok(lessons.every(g=>g.gap.includes('___')&&g.answer&&g.rule&&g.example));
+});
+test('full dictionary supports sense search and stable private deck entries',()=>{
+ const d=require('./dictionary.js'),rows=[['Haus','n','das',['house']],['gehen','vblex','',['go','walk']]];
+ assert.ok(fs.statSync(__dirname+'/sources/apertium-eng-deu.eng-deu.dix').size>1000000);
+ const index=d.index(rows),hits=d.search(index,'Haus');
+ assert.ok(hits.some(w=>w.de==='Haus'&&w.article==='das'));
+ const w=d.studyWord(hits[0]);assert.ok(d.validWord(w));
+ assert.ok(!d.validWord({...w,id:'dict:tampered'}));
+ assert.equal(d.search(index,'').length,0);
 });

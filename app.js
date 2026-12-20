@@ -37,6 +37,7 @@ function valid(x){
  return !!x&&x.version===1&&DATA.levels.includes(x.level)&&map(x.cards)&&map(x.saved)&&map(x.mistakes)&&Array.isArray(x.events)&&x.events.length<=20000&&
  Object.values(x.cards).every(c=>map(c)&&Number.isFinite(c.due)&&Number.isFinite(c.days)&&c.days>=0)&&
  x.events.every(e=>map(e)&&typeof e.skill==='string'&&typeof e.id==='string'&&typeof e.ok==='boolean'&&Number.isFinite(e.at))&&
+ (x.customWords===undefined||(map(x.customWords)&&Object.keys(x.customWords).length<=1000&&Object.entries(x.customWords).every(([id,w])=>id===w?.id&&StudioDictionary.validWord(w))))&&
  Object.values(x.mistakes).every(m=>map(m)&&typeof m.skill==='string'&&typeof m.id==='string'&&typeof m.expected==='string'&&Number.isFinite(m.at));
 }
 function save(){if(sessionProfile){const c=cloud;queueProfile().then(()=>{if(c===cloud&&!profileError)c?.schedule()});return;}try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
@@ -64,6 +65,7 @@ function render(){
  nav.replaceChildren();pages.forEach(p=>{let b=btn(p,()=>go(p),p===page?'selected':'');if(p===page)b.setAttribute('aria-current','page');nav.append(b)});
  body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
 }
+function studyWords(){return [...words,...Object.values(state.customWords||{})]}
 function levelWords(){return words.filter(w=>w.level===state.level)}
 function home(){
  const today=new Date().toDateString(),todayCount=state.events.filter(e=>new Date(e.at).toDateString()===today).length;
@@ -132,7 +134,44 @@ function vocab(){
   more.hidden=a.length<=limit;
  }
  search.oninput=()=>{limit=60;draw()};
- add(body,el('h1','Wörterbuch'),note('Tippe auf ein Wort für Formen, Beispiele und Übungen.'),row(levelSelect(),filter,trans,btn('Artikel & Fälle',articleReference)),search,count,list,more);draw();
+ add(body,el('h1','Wörterbuch'),note('Tippe auf ein Wort für Formen, Beispiele und Übungen.'),row(levelSelect(),filter,trans,btn('Artikel & Fälle',articleReference)),
+  row(btn('Full dictionary',dictionaryDialog,'primary'),btn('Personal word deck',personalDeck)),search,count,list,more);draw();
+}
+let dictionaryPromise=null;
+function personalDeck(){
+ const list=Object.values(state.customWords||{});
+ if(!list.length){alert('Add words from the full dictionary first.');return}
+ let d=el('dialog','','grammar-dialog topic-dialog');
+ add(d,row(el('h2','Personal word deck'),btn('Schließen',()=>d.close())),
+  btn('Practice deck',()=>{d.close();reviewDeck(list.map(wordCard),'Personal word deck')},'primary'));
+ for(const w of list)d.append(btn(wordName(w)+' · '+w.en,()=>{d.close();wordDetail(w)},'grammar-tile'));
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
+function dictionaryDialog(){
+ let d=el('dialog','','grammar-dialog topic-dialog'),input=el('input'),status=note('Loading reference …'),list=el('div','','st-list');
+ input.type='search';input.placeholder='Search German or English (2+ characters)';input.disabled=true;
+ add(d,row(el('h2','Full dictionary'),btn('Schließen',()=>d.close())),
+  note('Ungraded German–English reference from Apertium. Entries may have several senses. Add useful words to your private deck.'),input,status,list);
+ let index=null;
+ function draw(){
+  list.replaceChildren();if(!index)return;
+  const found=StudioDictionary.search(index,input.value);
+  status.textContent=input.value.trim().length<2?index.length.toLocaleString()+' reference entries. Enter at least two characters.':found.length+' results shown (maximum 60).';
+  found.forEach(entry=>{
+   const w=StudioDictionary.studyWord(entry),added=!!state.customWords?.[w.id];
+   let saveWord=btn(added?'In deck':'Add to deck',()=>{
+    if(state.customWords?.[w.id]){d.close();wordDetail(state.customWords[w.id]);return}
+    if(Object.keys(state.customWords||{}).length>=1000){alert('Personal deck limit reached.');return}
+    if(!StudioDictionary.validWord(w)){alert('This entry cannot be added to the deck.');return}
+    state.customWords||={};state.customWords[w.id]=w;save();draw();
+   },added?'':'primary');
+   list.append(card(el('strong',wordName(w)),note(typeName(w.type)+' · '+w.en),saveWord));
+  });
+ }
+ let timer;input.oninput=()=>{clearTimeout(timer);timer=setTimeout(draw,150)};
+ dictionaryPromise||=fetch('./sources/apertium-eng-deu.eng-deu.dix').then(r=>{if(!r.ok)throw Error('Dictionary unavailable');return r.text()}).then(StudioDictionary.parseSource).then(StudioDictionary.index).catch(e=>{dictionaryPromise=null;throw e});
+ dictionaryPromise.then(x=>{index=x;input.disabled=false;draw()}).catch(()=>{status.textContent='Dictionary unavailable. Reopen to retry.'});
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
 function articleReference(){
  let t=GrammarStudio.tables.find(x=>x.id==='bestimmt'),d=el('dialog','','grammar-dialog');
@@ -219,7 +258,7 @@ function grammarCards(){
  return GrammarStudio.chapters.filter(g=>g.level===state.level).map(g=>({skill:'Grammatik',id:g.id,front:g.gap,back:g.answer,extra:StudioReview.explanations[Number(g.id.slice(5))]+' · '+g.rule,english:StudioReview.english[Number(g.id.slice(5))],color:'grammar-color'}));
 }
 function dueCards(){
- const wordsDue=levelWords().map(wordCard).filter(q=>StudioReview.due(state.cards[reviewKey(q)]));
+ const wordsDue=[...levelWords(),...Object.values(state.customWords||{})].map(wordCard).filter(q=>StudioReview.due(state.cards[reviewKey(q)]));
  const grammarDue=grammarCards().filter(q=>StudioReview.due(state.cards[reviewKey(q)]));
  // Include previously studied table and case cards in future sessions.
  for(const [key,c] of Object.entries(state.cards)){
@@ -229,7 +268,7 @@ function dueCards(){
    const q=GrammarStudio.tableQuestion(key.slice(gPrefix.length));
    if(q)grammarDue.push({...q,front:q.prompt,back:q.answer,extra:q.hint,color:'grammar-color'});
   }else if(key.startsWith(wPrefix)){
-   const id=key.slice(wPrefix.length),parts=id.split('|'),w=words.find(x=>x.id===decodeURIComponent(parts[1]||''));
+   const id=key.slice(wPrefix.length),parts=id.split('|'),w=studyWords().find(x=>x.id===decodeURIComponent(parts[1]||''));
    const q=w&&formQuestions(w).find(x=>x.id===id);
    if(q){
     const num=parts[2],i=Number(parts[3]),f=LexiconStudio.nounForms(w);
@@ -330,7 +369,7 @@ function questions(){
  return shuffle(q);
 }
 function practice(){
- add(body,el('h1','Training'),row(levelSelect(),btn('Alle fälligen Karten',dueReview,'primary'),btn('Grammatik-Karten',()=>reviewDeck(grammarCards(),'Grammatik')),btn('Wortkarten',flash),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(words.filter(w=>state.saved[w.id])))),
+ add(body,el('h1','Training'),row(levelSelect(),btn('Alle fälligen Karten',dueReview,'primary'),btn('Grammatik-Karten',()=>reviewDeck(grammarCards(),'Grammatik')),btn('Wortkarten',flash),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(studyWords().filter(w=>state.saved[w.id])))),
  card(el('h2','Contextual case practice'),note('Choose der, die, das, den, dem or des in complete sentences using available noun forms.'),btn('Practice articles in context',caseSession,'primary')),
  card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
  card(el('h2','Schreiben'),note('Übersetze englische Wörter ins Deutsche.'),btn('Schreibtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(questionWord)),'primary')),
@@ -361,10 +400,10 @@ function mistakes(){
  add(body,el('h1','Fehlerheft'),note(list.length+' offene Fehler'));
  if(!list.length)body.append(note('Noch keine offenen Fehler.'));
  list.forEach(m=>{
-  let w=words.find(w=>w.id===m.id),g=DATA.grammar.find(g=>g.level+':'+g.title===m.id),r=DATA.reading.find(r=>r.id===m.id);
+  let w=studyWords().find(w=>w.id===m.id),g=DATA.grammar.find(g=>g.level+':'+g.title===m.id),r=DATA.reading.find(r=>r.id===m.id);
   let q=w?(m.skill==='Hören'?{skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:questionWord(w)):g?{skill:'Grammatik',id:m.id,prompt:g.gap,answer:g.answer,hint:g.rule}:r?{skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}:null;
   if(!q&&m.skill==='Wortformen'){
-   let parts=m.id.split('|'),w=words.find(x=>x.id===decodeURIComponent(parts[1]||''));q=w?formQuestions(w).find(x=>x.id===m.id):null;
+   let parts=m.id.split('|'),w=studyWords().find(x=>x.id===decodeURIComponent(parts[1]||''));q=w?formQuestions(w).find(x=>x.id===m.id):null;
   }
   if(!q&&m.skill==='Grammatik'&&window.GrammarStudio){let g=GrammarStudio.chapters.find(x=>x.id===m.id);q=g?{skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}:GrammarStudio.tableQuestion(m.id);}
   body.append(card(el('strong',m.skill),note(m.expected),q?btn('Wiederholen',()=>quiz([q]),'primary'):null));
@@ -429,13 +468,13 @@ function stop(){
 }
 function fail(msg){stop();aiError=msg;aiState='error';if(page==='KI Tutor')render()}
 function loadAI(){
+ if(!navigator.serviceWorker?.controller){fail('Offline runtime is not ready. Open the app online, reload once, then try again.');return}
  if(worker)stop();
  if(device==='webgpu'&&!navigator.gpu){fail('WebGPU wird hier nicht angeboten. Wähle CPU.');return}
  if(model==='large'&&device!=='webgpu'){fail('Für das große Modell bitte WebGPU wählen.');return}
  aiState='loading';aiStatus='Lade Bibliothek und Modell …';aiError='';render();
  try{
-  workerURL=URL.createObjectURL(new Blob([$('st-worker').textContent],{type:'text/javascript'}));
-  worker=new Worker(workerURL,{type:'module'});
+  worker=new Worker(new URL('./ai-worker.js',location.href),{type:'module'});
   worker.onmessage=({data:d})=>{
    if(d.kind==='progress'){aiStatus=(d.file?d.file+' · ':'')+(Number.isFinite(d.progress)?Math.round(d.progress)+' %':d.status||'');let p=$('st-ai-status');if(p)p.textContent=aiStatus;}
    if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiStatus='Modell bereit. Verarbeitung auf diesem Gerät.';if(page==='KI Tutor')render();}
@@ -444,7 +483,10 @@ function loadAI(){
   };
   worker.onerror=e=>fail('Worker konnte nicht starten. Öffne die HTML-Datei in Chrome oder nutze eine HTTPS-Seite.');
   timer=setTimeout(()=>fail('Download oder Start dauert zu lange. Prüfe Internet und freien Speicher.'),900000);
-  worker.postMessage({kind:'init',model,device});
+  const asset=p=>new URL(p,location.href).href;
+  worker.postMessage({kind:'init',model,device,runtime:asset('./ai-runtime/transformers-3.8.1.min.js'),
+   mjs:asset('./ai-runtime/ort-wasm-simd-threaded.jsep.mjs'),wasm:asset('./ai-runtime/ort-wasm-simd-threaded.jsep.wasm'),
+   cacheName:aiCacheName()});
  }catch(e){fail('Start fehlgeschlagen: '+e.message)}
 }
 const tasks=['Korrigieren','Übersetzen','Erklären','Gespräch','Aufgabe erstellen'];
@@ -472,14 +514,31 @@ function writingLab(){
  return card(el('h2','Offline writing check'),note('Checks a small set of common spelling, repetition and capitalization issues. Text stays in this screen. It is not a full grammar review.'),input,
   row(btn('Check writing',check,'primary'),btn('Clear text',()=>{input.value='';results.replaceChildren()})),results);
 }
+const aiCacheName=()=> 'deutsch-studio-ai-model-v1:'+new URL('./',location.href).pathname;
+async function aiOfflineCheck(output){
+ try{
+  if(!('caches' in window))throw Error('Browser cache is unavailable.');
+  const modelCache=await caches.open(aiCacheName()),keys=await modelCache.keys();
+  const names=['config.json','tokenizer.json','tokenizer_config.json','onnx/model_quantized.onnx'];
+  const missing=names.filter(name=>!keys.some(r=>r.url.endsWith('/'+name)));
+  const wasmCache=await caches.open('deutsch-studio:'+new URL('./',location.href).pathname+':ai-wasm-v1');
+  const wasm=await wasmCache.match(new URL('./ai-runtime/ort-wasm-simd-threaded.jsep.wasm',location.href).href);
+  const runtime=await wasmCache.match(new URL('./ai-runtime/transformers-3.8.1.min.js',location.href).href);
+  const mjs=await wasmCache.match(new URL('./ai-runtime/ort-wasm-simd-threaded.jsep.mjs',location.href).href);
+  if(!runtime||!mjs)missing.push('JavaScript runtime');
+  output.textContent=missing.length||!wasm?'Offline files incomplete. Start the model online first. Missing: '+[...missing,...(wasm?[]:['WASM runtime'])].join(', '):
+   'Model and runtime files are cached. Test offline on this device to confirm inference works.';
+ }catch(e){output.textContent=e.message}
+}
 function tutor(){
  let select=(options,value,fn)=>{let s=el('select');options.forEach(([v,l])=>{let o=el('option',l);o.value=v;s.append(o)});s.value=value;s.onchange=()=>fn(s.value);return s};
- let ms=el('span','Qwen 2.5 · 0.5B · 8-bit (~0.5 GB)','tag');
+ let ms=el('span','Qwen 2.5 · 0.5B · 8-bit (~512 MB model)','tag');
  let ds=el('span','CPU / WASM','tag');
+ let offlineStatus=note('');
  
  let status=el('p',aiError||aiStatus||'Noch kein Modell geladen.','st-note');status.id='st-ai-status';status.setAttribute('role','status');
- let setup=card(el('h2','Lokales KI-Modell'),note('Das kleine Modell läuft auf der CPU deines Geräts. Die tatsächliche Geschwindigkeit hängt vom Gerät ab.'),note('Beim Laden werden Bibliothek und Modell von jsDelivr / Hugging Face heruntergeladen. Das kann viel Datenvolumen und Arbeitsspeicher benötigen. Keine API-Gebühr.'),
- row(ms,ds),row(aiState==='ready'||aiState==='loading'?btn('Entladen / Abbrechen',()=>{stop();render()}):btn('Modell herunterladen und starten',loadAI,'primary')),status);
+ let setup=card(el('h2','Lokales KI-Modell'),note('Das kleine Modell läuft auf der CPU deines Geräts. Die tatsächliche Geschwindigkeit hängt vom Gerät ab.'),note('The first start downloads the model from Hugging Face and the runtime from jsDelivr. They are cached on this device for offline use when storage is retained. No paid API is used.'),
+ row(ms,ds),btn('Check offline readiness',()=>aiOfflineCheck(offlineStatus)),offlineStatus,row(aiState==='ready'||aiState==='loading'?btn('Entladen / Abbrechen',()=>{stop();render()}):btn('Modell herunterladen und starten',loadAI,'primary')),status);
  add(body,el('h1','KI Tutor'),writingLab(),setup);
  let ts=select(tasks.map(t=>[t,t]),task,v=>task=v);
  let input=el('textarea');input.placeholder='Schreibe deinen Text oder deine Frage …';input.value=lastInput;input.maxLength=1800;input.oninput=()=>lastInput=input.value;
@@ -691,12 +750,28 @@ function accountForm(){
    if(mode.value==='register'&&remote.state)throw Error('Profile already exists.');
    let x=remote.state||blank();if(!valid(x))throw Error('Invalid learning data.');
    if(remote.state&&!confirm('Restore this backup on this device?'))return;
-   let localId=crypto.randomUUID(),envelope=await AtlasBackup.encrypt(x,pw);
-   let p={id:localId,name:n,envelope};
-   localStorage.setItem(PROFILE_PREFIX+localId,JSON.stringify(p));
-   openProfile(p,pw,x);
-   try{await cloud.connect(r,t,remote.state?'remote':null,remoteId)}catch(e){alert('Profile saved locally. Sync setup failed: '+e.message)}
-   token.value=pass.value='';
+   const localId=crypto.randomUUID();
+   // Verify and establish private sync before accepting the local account.
+   // The temporary sync object stores credentials encrypted under the new local ID.
+   const recoveryKey=mode.value==='register'?Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''):null;
+   const setup=StudioSync.create({id:localId,password:pw,getState:()=>x,valid,
+    apply:async value=>{if(!valid(value))throw Error('Invalid backup.');x=value},onStatus:()=>{}});
+   try{
+    await setup.connect(r,t,remote.state?'remote':null,remoteId,recoveryKey);
+    const envelope=await AtlasBackup.encrypt(x,pw),p={id:localId,name:n,envelope};
+    localStorage.setItem(PROFILE_PREFIX+localId,JSON.stringify(p));
+    setup.close();openProfile(p,pw,x);
+    token.value=pass.value=recovery.value='';
+    if(recoveryKey){
+     const d=el('dialog','','grammar-dialog'),key=el('input');key.value=recoveryKey;key.readOnly=true;
+     add(d,el('h2','Save your recovery key'),note('Keep this key somewhere safe. It can restore your progress if you forget your password.'),key,
+      btn('I have saved the key',()=>d.close(),'primary'));
+     d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+    }
+   }catch(e){
+    setup.close();localStorage.removeItem('deutsch-studio-sync-v1:'+localId);localStorage.removeItem('deutsch-studio-sync-meta-v1:'+localId);
+    throw Error(e.message+' Registration was not completed locally. If a backup was created, use Sign in / recover.');
+   }
   }catch(e){status.textContent=e.message}
   finally{submit.disabled=false}
  },'primary');

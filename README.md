@@ -1,70 +1,79 @@
 # Deutsch Studio
 
-Installable, mobile-first German practice studio for A1–C2. Includes searchable vocabulary, grammar lessons, reading, flashcards, quizzes, listening, mistake review, progress charts and an optional on-device AI tutor.
+A mobile-first GitHub Pages German learning app for Android, iPhone and desktop.
+The app and learning data are public. Personal progress is encrypted locally and
+in each user's separate private GitHub repository.
 
-## Install
+## Getting started
 
-Open the GitHub Pages site in Chrome on Android. Tap **App installieren** or use Chrome's menu → **App installieren / Zum Startbildschirm hinzufügen**. Open it once online to cache the application and learning data. Browser storage can be evicted, so keep backups.
+1. Open https://massimu.github.io/German-lab/ online. Install via Chrome's
+   **Install app** or Safari's **Share → Add to Home Screen**.
+2. Create a separate **private** GitHub repository with an initial README.
+3. Create a fine-grained GitHub token restricted to that repository with
+   **Contents: read and write** permission.
+4. Choose **Create account** in the app. Enter your name, a password of at least
+   six characters, repository and token. Registration verifies and writes the
+   encrypted backup. Save the displayed recovery key somewhere safe.
+5. On another device choose **Sign in / recover**, enter the same repository,
+   a token for the same GitHub account and your password. If multiple profiles
+   exist, enter the profile ID shown in sync settings. A saved recovery key
+   can reset a forgotten password.
 
-## Profiles and privacy
+A longer unique password is strongly recommended. Tokens are encrypted in
+browser storage. GitHub repository access is repository-wide. Give each person
+their own private repository. Do not share tokens or recovery keys. A GitHub
+Pages app cannot enforce private access within a shared repository.
 
-Tap **Profil** to create or unlock a persistent local profile. Passwords require at least 6 characters. Longer, unique passwords are strongly recommended because short passwords can be guessed offline. Profiles use AES-GCM with PBKDF2-SHA-256 (600,000 iterations). The profile name is stored in clear text. Guest mode uses unencrypted browser storage.
+## Learning content
 
-Existing profiles are retained on update. Optionally select **Dieses private Gerät merken** on creation or unlock. A non-exportable browser key wraps the profile password locally in IndexedDB. Anyone with access to that browser profile can then open the learning profile. Use **Profil sperren** to forget the device and lock the profile. Browser storage can be evicted, so maintain a backup. Passwords cannot be recovered.
+- 7,200 frequency-banded study entries plus starter vocabulary. The A1–C2
+  frequency bands are approximate and are not official CEFR word lists.
+- **Vocabulary → Full dictionary** searches 49,338 German entries extracted
+  from the bundled Apertium source. Entries retain parts of speech and
+  translations. The reference is ungraded and can contain source errors.
+  Add entries to the private personal deck for flashcards and practice.
+- 120 curated grammar lessons across A1–C2, interactive reference tables,
+  linked study paths, exercises, flashcards and spaced repetition. Coverage
+  remains selective. Full German grammar, all compounds and all meanings
+  cannot be guaranteed.
+- Daily goals, streaks, adaptive practice, mistake review, listening with an
+  available local German speech voice, reading and progress tracking.
 
-## GitHub sync and backups
+## Private sync and recovery
 
-Create a separate **private** GitHub repository with an initial commit. Create a fine-grained personal access token limited to that repository with Contents read/write permission. In the installed app unlock a profile, tap **Sync einrichten**, and enter the repository and token. The token is stored locally encrypted with the profile password. Each local learning profile gets its own profile UUID, even when several profiles use the same GitHub account. On another device, create or unlock a profile using the same password, connect the same repository with a token for the same GitHub account, and enter the existing profile UUID shown in **Sync aktiv**. Confirm restoring the existing backup when prompted. Keep the proposed UUID for a new profile.
+Progress is encrypted with AES-GCM using a PBKDF2-SHA-256 key derived from the
+password. The private file lives at
+`users/<GitHub numeric ID>/profiles/<profile UUID>/progress.enc.json`.
+Changes sync while the unlocked app is open and online. Reopen after offline
+practice and check the sync status. Conflicting edits require a choice.
+Git history retains old encrypted versions. Device storage can be evicted, so
+keep an encrypted export from **Progress** as an additional backup. Recovery
+keys grant access to the backup and must be kept private. Existing profiles
+are preserved on update. Removing a local profile leaves its GitHub backup intact.
 
-While the app is open, unlocked and online, changes sync automatically after a short delay. It checks for remote changes periodically and when the app returns to the foreground. Offline changes remain local until a later sync. Browsers can suspend background work, so reopen the app and check its sync status after offline use. Conflicting edits require an explicit choice. Older account-wide syncs can be copied into a profile folder using **In eigenen Profilordner umstellen**. The old file remains intact. The app writes encrypted progress to `users/<GitHub numeric ID>/profiles/<profile UUID>/progress.enc.json`. Git history retains previous versions.
+## Optional local AI
 
-Repository access is repository-wide. Folder names do not enforce access control. Use separate private repositories for users who must not access one another's files. Never commit unencrypted progress to the public app repository. Manual backup and restore remain available in **Fortschritt**. Use **Verschlüsselt exportieren** for encrypted file backups. Import accepts encrypted backups and older plaintext exports.
+The optional Qwen2.5-0.5B-Instruct model uses Transformers.js 3.8.1 and runs on
+the device. No paid inference API is configured. The first start downloads
+approximately 512 MB of model weights and 22 MB of WebAssembly runtime, plus
+small configuration files. Wi-Fi and free storage are recommended. The model
+and runtime are cached for later offline use while browser storage is retained.
+Use **Check offline readiness** on the AI Tutor page and test in airplane mode
+on your device. Device memory, browser support and storage policies can affect
+inference. The offline writing checker works without the model and covers a
+limited set of spelling and capitalization rules. AI corrections can be wrong.
 
-## Cost and AI
+## Sources and licenses
 
-The application has no subscription or paid API calls. GitHub Pages hosting and private repository availability depend on GitHub's current plan terms. The optional Qwen 0.5B model downloads to the browser on demand and runs locally using Transformers.js. No model installation or API key is required. Model files may consume substantial storage and mobile data. AI answers can be incorrect. No background agent or scheduled job runs.
-
-## Data and licenses
-
-Vocabulary is adapted from Apertium English–German (GPL-3.0-or-later). Frequency ranks derive from FrequencyWords / OpenSubtitles (CC BY-SA 4.0). The filtered frequency bands are approximate CEFR labels. Grammar and reading coverage is selective. Original application code and lessons are GPL-3.0-or-later. See LICENSE and sources/. Qwen and Transformers.js are Apache 2.0.
+The bilingual reference and study vocabulary derive from Apertium
+English–German, GPL-3.0-or-later. FrequencyWords / OpenSubtitles frequency ranks
+are CC BY-SA 4.0. Original code and lessons are GPL-3.0-or-later. See
+`LICENSE`, `sources/` and `vendor/` for licenses. Qwen and Transformers.js
+are Apache 2.0. ONNX Runtime is MIT licensed.
 
 ## Development
 
-Serve the repository over HTTPS or localhost. Run `node --test tests.cjs` to check the content and encrypted backup logic. Increment the service worker cache version when publishing changes. GitHub Pages can serve the repository root from main.
-
-## Interactive grammar and iPhone
-
-Open **Grammatik** to browse lessons and tables by level. Enable **Alle Niveaus anzeigen** to search across levels. Open a card for its explanation, examples, table practice or flashcards. Tables include articles, pronouns, adjective endings, possessives, case government and representative verb paradigms. Grammar coverage is broad and curated, with further examples and exceptions still possible.
-
-On iPhone, open the Pages URL in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Create or unlock a profile from **Profil** in the installed app. Profiles and progress are stored on that device. Configure **Sync einrichten** on each device to synchronize progress with the same private repository and GitHub account.
-
-## Privacy boundary
-
-GitHub Pages is static hosting. It cannot authenticate learning users to a builder-only database. GitHub sync requires a token with repository-wide access, so it is unsuitable for sharing one builder-owned repository with untrusted users. For builder-only cloud storage and automatic user sync, a separately hosted authenticated backend is required. Until then use local profiles and encrypted file exports for a small trusted group.
-
-## Knowledge map and fresh starts
-
-The Knowledge map links the 84 grammar lessons into topic paths with suggested
-foundations. Adaptive practice combines vocabulary, noun forms and grammar,
-prioritizing unresolved mistakes and due cards. Topic flashcards use the same
-review history as the existing practice screens.
-
-Lock the profile to access **Remove from this device** in the profile picker.
-The profile password is required. This removes the local encrypted profile and
-its sync settings only. Remove the corresponding encrypted file from the
-user's private GitHub repository separately if it should also be deleted.
-Git history can retain previous versions. Other devices keep their local copies
-until removed there. Never delete an entire repository to reset a profile.
-
-## Daily learning and writing
-
-Home includes a configurable daily goal, local-calendar streak and guided
-sessions. Training includes contextual article exercises based on available noun
-forms. The AI Tutor page also has a limited offline writing checker for common
-spelling, repetition and sentence capitalization. Suggestions are applied only
-on request. Text is held in the page and is not included in progress backups.
-The checker does not replace a full grammar assessment.
-
-Profile encryption writes are coalesced during rapid practice. Browser storage
-can still be cleared by the device, so keep an encrypted backup. Sync requires
-an unlocked profile and an active connection.
+Serve the root over HTTPS or localhost. Run `node --test tests.cjs`.
+`python3 build_dictionary.py` rebuilds the ungraded reference from the bundled
+source. Update the service-worker version when publishing changes. GitHub Pages
+serves the root of `main`. No background agent or paid service is required.
