@@ -67,3 +67,55 @@ test('sync detects concurrent changes and never silently overwrites',()=>{
  assert.equal(decision('a','a','sha2','sha1'),'pull');
  assert.equal(decision('b','a','sha2','sha1'),'conflict');
 });
+test('six-character passwords work and existing long passwords remain valid',async()=>{
+ for(const password of ['abc123','a much longer existing password']){
+  const enc=await backup.encrypt({progress:42},password);
+  assert.deepEqual(await backup.decrypt(enc,password),{progress:42});
+ }
+ await assert.rejects(backup.encrypt({},'12345'),/6 Zeichen/);
+});
+test('encrypted sync uses private per-user paths and detects divergent devices',async()=>{
+ const originalFetch=global.fetch,originalStorage=global.localStorage;
+ const originalNavigator=Object.getOwnPropertyDescriptor(global,'navigator');
+ const originalBackup=global.AtlasBackup;
+ const store=new Map(),files=new Map(),pid='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';let version=0,local={version:1,events:[]};
+ global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+ Object.defineProperty(global,'navigator',{value:{onLine:true},configurable:true});
+ global.AtlasBackup=backup;
+ global.fetch=async(url,opt={})=>{
+  const path=new URL(url).pathname;
+  const response=(status,data)=>({status,ok:status>=200&&status<300,json:async()=>data});
+  if(path==='/repos/me/private')return response(200,{private:true,default_branch:'main'});
+  if(path==='/user')return response(200,{id:123,login:'me'});
+  assert.match(path,/^\/repos\/me\/private\/contents\/users\/123\/(?:profiles\/[a-f0-9-]+\/)?progress\.enc\.json$/);
+  let file=files.get(path);
+  if(opt.method==='PUT'){
+   const body=JSON.parse(opt.body);
+   if(file&&body.sha!==file.sha)return response(409,{});
+   file={type:'file',encoding:'base64',content:body.content,sha:'sha'+(++version)};files.set(path,file);
+   return response(201,{content:{sha:file.sha}});
+  }
+  return file?response(200,file):response(404,{});
+ };
+ const sync=require('./sync.js').create({id:pid,password:'abc123',getState:()=>local,
+  valid:x=>x?.version===1,apply:async x=>{local=x},onStatus:()=>{}});
+ try{
+  await sync.connect('me/private','token',null);
+  const path='/repos/me/private/contents/users/123/profiles/'+pid+'/progress.enc.json';
+  assert.equal(files.get(path).sha,'sha1');
+  assert.ok(!Buffer.from(files.get(path).content,'base64').toString().includes('"events"'));
+  local.events.push('review');await sync.run();assert.equal(files.get(path).sha,'sha2');
+  await backup.syncWrite('me/private','token','abc123',{version:1,events:['other']},files.get(path).sha,pid);
+  await sync.run();assert.deepEqual(local.events,['other']);
+  local.events.push('local');
+  await backup.syncWrite('me/private','token','abc123',{version:1,events:['remote']},files.get(path).sha,pid);
+  await sync.run();assert.equal(sync.conflict,true);assert.deepEqual(local.events,['other','local']);
+  await backup.syncWrite('me/private','token','second',{version:1,events:['second user']},null,other);
+  assert.deepEqual((await backup.syncRead('me/private','token','second',other)).state.events,['second user']);
+  assert.deepEqual((await backup.syncRead('me/private','token','abc123',pid)).state.events,['remote']);
+  await assert.rejects(backup.syncRead('me/private','token','abc123','../bad'),/Profil-ID/);
+ }finally{
+  sync.close();global.fetch=originalFetch;global.localStorage=originalStorage;global.AtlasBackup=originalBackup;
+  if(originalNavigator)Object.defineProperty(global,'navigator',originalNavigator);else delete global.navigator;
+ }
+});
