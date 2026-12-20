@@ -50,18 +50,25 @@ function create({id,password,getState,valid,apply,onStatus}){
    if(!active)return;
    if(remote.state&&!valid(remote.state))throw Error('Ungültiger Fortschritt auf GitHub.');
    let action=force==='merge'?'merge':force==='local'?'push':force==='remote'?'pull':decision(hash,m.hash,remote.sha,m.sha);
-   if(action==='merge'){if(!remote.state)throw Error('Remote backup missing.');const merged=mergeProgress(snapshot,remote.state);if(!valid(merged))throw Error('Combined progress exceeds the supported profile limits.');if(await digest(getState())!==hash){again=true;return}const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,merged,remote.sha,config.profileId,config.recoveryKey);if(!active)return;if(await digest(getState())!==hash){set('New local changes appeared. Review sync again.',true);return}await apply(merged);baseline(saved.sha,await digest(merged));set('Progress combined and synchronized');return}
-   if(action==='conflict'){set('Konflikt · beide Geräte wurden geändert. Bitte auswählen.',true);return}
-   if(action==='pull'){
-    if(!remote.state){set('Remote-Datei fehlt · bitte Konflikt prüfen.',true);return}
+   // All copies belong to the same validated profile. Learning history is
+   // additive: never let an older device or recovered revision erase activity.
+   if(!remote.state&&m.sha){set('Remote backup is missing. Reconnect or restore from history; local progress was kept.',true);return}
+   if(remote.state&&action!=='current'){
     if(await digest(getState())!==hash){again=true;return}
-    await apply(copy(remote.state));if(!active)return;
-    baseline(remote.sha,await digest(remote.state));
-   }else if(action==='push'){
-    if(!active)return;
-    const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,snapshot,remote.sha,config.profileId,config.recoveryKey);
-    if(!active)return;baseline(saved.sha,hash);
-    if(await digest(getState())!==hash)again=true;
+    const merged=action==='pull'?mergeProgress(remote.state,snapshot):mergeProgress(snapshot,remote.state);
+    if(!valid(merged))throw Error('Combined progress exceeds the supported profile limits.');
+    const mergedHash=await digest(merged),remoteHash=await digest(remote.state);
+    // Persist the union before uploading, then protect later local changes
+    // with an optimistic digest check. GitHub enforces the remote blob SHA.
+    if(mergedHash!==hash){await apply(merged);if(!active)return}
+    if(await digest(getState())!==mergedHash){again=true;return}
+    let sha=remote.sha;
+    if(mergedHash!==remoteHash){const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,merged,remote.sha,config.profileId,config.recoveryKey);sha=saved.sha;}
+    if(!active)return;baseline(sha,mergedHash);
+    if(await digest(getState())!==mergedHash)again=true;
+   }else if(!remote.state&&action!=='current'){
+    const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,snapshot,null,config.profileId,config.recoveryKey);
+    if(!active)return;baseline(saved.sha,hash);if(await digest(getState())!==hash)again=true;
    }
    set('Synchronisiert · '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}));
   }catch(e){if(active)set('Sync fehlgeschlagen: '+e.message+' · lokal gespeichert.',conflict)}
@@ -77,6 +84,13 @@ function create({id,password,getState,valid,apply,onStatus}){
  }
  // Initial connection never replaces an existing remote backup without an explicit choice.
  async function inspect(repo,token,profileId){return AtlasBackup.syncRead(repo,token,password,profileId)}
+ async function history(page=1){if(!config)throw Error('Connect your private repository first.');return AtlasBackup.listRevisions(config.repo,config.token,config.profileId,page)}
+ async function historical(sha,secret=null,recovery=false){
+  if(!config)throw Error('Connect your private repository first.');
+  const x=await AtlasBackup.readRevision(config.repo,config.token,secret||password,config.profileId,sha,recovery);
+  if(!valid(x))throw Error('The previous backup is not compatible.');return x;
+ }
+
  function newRecoveryKey(){return Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')}
  async function enableRecovery(){
   if(!config||running)throw Error('Sync is not ready.');
@@ -93,9 +107,9 @@ function create({id,password,getState,valid,apply,onStatus}){
   if(running)throw Error('Sync läuft bereits.');
   const remote=await inspect(repo,token,profileId);
   if(remote.state&&!valid(remote.state))throw Error('Ungültiger Fortschritt auf GitHub.');
-  if(remote.state&&choice!=='remote')throw Error('Vorhandenes Backup zuerst ausdrücklich übernehmen.');
+  if(remote.state&&!['remote','merge'].includes(choice))throw Error('Confirm combining the existing backup first.');
   if(!active)throw Error('Profil gesperrt.');
-  if(remote.state){await apply(copy(remote.state));baseline(remote.sha,await digest(remote.state));}
+  if(remote.state){const current=copy(getState()),combined=mergeProgress(current,remote.state);if(!valid(combined))throw Error('Combined progress is invalid.');await apply(combined);baseline(remote.sha,await digest(remote.state));}
   else{
    const snap=copy(getState()),hash=await digest(snap);
    const saved=await AtlasBackup.syncWrite(repo,token,password,snap,null,profileId,initialRecoveryKey);baseline(saved.sha,hash);
@@ -104,7 +118,7 @@ function create({id,password,getState,valid,apply,onStatus}){
  }
  function disconnect(){clearTimeout(timer);localStorage.removeItem(CONFIG+id);localStorage.removeItem(META+id);config=null;set('Nicht eingerichtet')}
  function close(){active=false;clearTimeout(timer);clearInterval(interval);config=null}
- return {start,schedule,run,inspect,connect,enableRecovery,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
+ return {start,schedule,run,inspect,connect,enableRecovery,history,historical,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
 }
 const api={create,decision,digest,mergeProgress};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioSync=api;

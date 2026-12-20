@@ -145,3 +145,38 @@ curriculum constitute an exhaustive or independently certified CEFR syllabus.
 
 Run `python3 build_app.py`, `node --test tests.cjs` and `node ui-smoke.cjs`
 after editing. The smoke test simulates model responses (not actual inference).
+
+## Keep your account, progress and current lesson
+
+The same private GitHub repository and profile ID are reused after refresh
+or an application update. An opted-in remembered device opens the locally
+encrypted profile automatically; an unremembered device needs its profile
+password, not a new registration. A different browser or device needs its
+own connection/token. Browser data deletion or token revocation requires
+reconnection. Never create a new profile just to recover an existing one.
+
+Navigation, course/reading position, quiz and flashcard queue checkpoints,
+and scroll position are stored by local profile ID. Writing drafts and
+checklists are encrypted separately on the device, never transmitted to GitHub
+or to the model host. Answers are committed locally before confirmation;
+a safe update waits for the encrypted writes. Unexpected process termination
+during browser storage writes can still lose the last uncommitted interaction.
+
+Private sync combines validated activity histories, choosing the most recent
+card reviews. Older devices cannot silently replace accumulated learning
+history. **Progress → Manage GitHub sync → Recover earlier progress**
+lists encrypted GitHub commit revisions; preview the activity counts locally,
+then explicitly combine any revision with the current profile. A historical
+password or recovery key may be needed. No history is deleted by recovery.
+Current and historical progress is never decrypted on the public repository.
+
+The local tutor distinguishes correction, answer feedback, hints, translation,
+explanation and multi-turn conversation. Reliable reference answers, curated
+hints and limited spelling/capitalization checks are available without model
+weights. AI corrections are suggestions; no model marks free writing as
+certified correct. The model cache is separate from application-shell caches.
+After refresh, saved model files are restarted on demand (not installed again).
+Browser storage may still be reclaimed. The lightweight Qwen2.5 0.5B model
+remains the default; optional Qwen2.5 1.5B q8 (approximately 1.58 GB weights)
+is available in the Tutor model selector, with a large-memory warning. Both
+are pinned local ONNX models. No hosted inference or subscription is required.

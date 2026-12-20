@@ -5,7 +5,7 @@ Run after changes to app files, before committing to main."""
 import hashlib,json,re
 from pathlib import Path
 root=Path(__file__).resolve().parent
-assets=['style.css','boot.js','app.js','ai-worker.js','backup.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','lexicon.js','review.js','device.js','ui-en.js','sync.js','workbook.js','course.js','coach.js','reader.js','extension.js','manifest.webmanifest','assets/icon.svg','LICENSE','data/studio.json','sources/apertium-eng-deu.eng-deu.dix']
+assets=['style.css','boot.js','app.js','ai-worker.js','backup.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','lexicon.js','review.js','device.js','ui-en.js','sync.js','workbook.js','course.js','coach.js','reader.js','extension.js','session.js','tutor-engine.js','manifest.webmanifest','assets/icon.svg','LICENSE','data/studio.json','sources/apertium-eng-deu.eng-deu.dix']
 def sha(b):return hashlib.sha256(b).hexdigest()
 files={f'./{p}':sha((root/p).read_bytes())[:20] for p in assets}
 html=(root/'index.html').read_text()

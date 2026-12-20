@@ -11,13 +11,20 @@
   const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
  }
- async function encrypt(state,password){
-  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-  const k=await key(password,salt),plain=encoder.encode(JSON.stringify(state));
-  if(plain.length>5000000)throw Error('Backup ist zu groß.');
-  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:AAD},k,plain);
-  return {format:'deutsch-studio-backup-v1',salt:b64(salt),iv:b64(iv),ciphertext:b64(new Uint8Array(ciphertext))};
+ // The local unlocked session derives its key once, then uses a new random
+ // AES-GCM IV for every checkpoint. Exported/GitHub backups still use a fresh salt.
+ async function createLocalCipher(password,existing=null){
+  const salt=existing?.salt?bytes(existing.salt):crypto.getRandomValues(new Uint8Array(16));
+  if(salt.length!==16)throw Error('Invalid local backup salt.');
+  const k=await key(password,salt);
+  return {async encrypt(state){
+   const iv=crypto.getRandomValues(new Uint8Array(12)),plain=encoder.encode(JSON.stringify(state));
+   if(plain.length>5000000)throw Error('Backup ist zu groß.');
+   const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:AAD},k,plain);
+   return {format:'deutsch-studio-backup-v1',salt:b64(salt),iv:b64(iv),ciphertext:b64(new Uint8Array(ciphertext))};
+  }};
  }
+ async function encrypt(state,password){return (await createLocalCipher(password)).encrypt(state)}
  async function decrypt(envelope,password){
   if(!envelope||envelope.format!=='deutsch-studio-backup-v1'||typeof envelope.ciphertext!=='string'||envelope.ciphertext.length>7000000)throw Error('Unbekanntes Backup-Format.');
   const salt=bytes(envelope.salt),iv=bytes(envelope.iv);
@@ -79,6 +86,24 @@
  async function existing(repo,token,branch,file){
   return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true,stage:'Read encrypted progress'});
  }
+ // GitHub commits already retain encrypted progress revisions. Browse metadata
+ // and decrypt only the chosen revision, in the learner's own browser.
+ async function listRevisions(repo,token,profileId,page=1){
+  repo=normalizeRepo(repo);const info=await repoInfo(repo,token),user=await userInfo(token);
+  const path=userFile(user.id,profileId).replace(/^\/contents\//,'');
+  const list=await request('/repos/'+repo+'/commits?sha='+encodeURIComponent(info.default_branch)+'&path='+encodeURIComponent(path)+ '&per_page=30&page='+Math.max(1,Math.floor(page)||1),token,{stage:'Find progress history'});
+  if(!Array.isArray(list))throw Error('Invalid backup history.');
+  return list.filter(c=>/^[a-f0-9]{40}$/i.test(c.sha)).map(c=>({sha:c.sha,date:c.commit?.committer?.date||c.commit?.author?.date||''}));
+ }
+ async function readRevision(repo,token,password,profileId,sha,recovery=false){
+  if(!/^[a-f0-9]{40}$/i.test(sha))throw Error('Invalid backup revision.');
+  repo=normalizeRepo(repo);await repoInfo(repo,token);const user=await userInfo(token);
+  const f=await existing(repo,token,sha,userFile(user.id,profileId));
+  if(!f||f.type!=='file')throw Error('Backup not found in this revision.');
+  let content=f.content;if(!content||f.encoding!=='base64')content=(await request('/repos/'+repo+'/git/blobs/'+f.sha,token,{stage:'Read historical backup'})).content;
+  const envelope=JSON.parse(decoder.decode(bytes(content.replace(/\s/g,''))));
+  return decrypt(recovery?envelope.recovery:envelope,password);
+ }
  // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
  async function syncRead(repo,token,password,profileId,recovery=false){
   repo=normalizeRepo(repo);
@@ -125,6 +150,6 @@
   if(!Array.isArray(items))throw Error('The repository root is not readable.');
   return {login:user.login,repo:info.full_name||repo,branch:info.default_branch};
  }
- const api={checkConnection,normalizeRepo,listProfiles,encrypt,decrypt,userInfo,syncRead,syncWrite,validProfileId};
+ const api={checkConnection,normalizeRepo,listProfiles,listRevisions,readRevision,createLocalCipher,encrypt,decrypt,userInfo,syncRead,syncWrite,validProfileId};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

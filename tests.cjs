@@ -74,11 +74,11 @@ test('six-character passwords work and existing long passwords remain valid',asy
  }
  await assert.rejects(backup.encrypt({},'12345'),/6 Zeichen/);
 });
-test('encrypted sync uses private per-user paths and detects divergent devices',async()=>{
+test('encrypted sync uses private per-user paths and combines divergent or older devices',async()=>{
  const originalFetch=global.fetch,originalStorage=global.localStorage;
  const originalNavigator=Object.getOwnPropertyDescriptor(global,'navigator');
  const originalBackup=global.AtlasBackup;
- const store=new Map(),files=new Map(),pid='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';let version=0,local={version:1,events:[]};
+ const store=new Map(),files=new Map(),pid='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';let version=0;const ev=(id,at)=>({eventId:id,skill:'Wort',id,ok:true,at});const snap=(events=[])=>({version:1,level:'A1',events,cards:{},saved:{},mistakes:{}});let local=snap();
  global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
  Object.defineProperty(global,'navigator',{value:{onLine:true},configurable:true});
  global.AtlasBackup=backup;
@@ -104,15 +104,15 @@ test('encrypted sync uses private per-user paths and detects divergent devices',
   const path='/repos/me/private/contents/users/123/profiles/'+pid+'/progress.enc.json';
   assert.equal(files.get(path).sha,'sha1');
   assert.ok(!Buffer.from(files.get(path).content,'base64').toString().includes('"events"'));
-  local.events.push('review');await sync.run();assert.equal(files.get(path).sha,'sha2');
-  await backup.syncWrite('me/private','token','abc123',{version:1,events:['other']},files.get(path).sha,pid);
-  await sync.run();assert.deepEqual(local.events,['other']);
-  local.events.push('local');
-  await backup.syncWrite('me/private','token','abc123',{version:1,events:['remote']},files.get(path).sha,pid);
-  await sync.run();assert.equal(sync.conflict,true);assert.deepEqual(local.events,['other','local']);
-  await backup.syncWrite('me/private','token','second',{version:1,events:['second user']},null,other);
-  assert.deepEqual((await backup.syncRead('me/private','token','second',other)).state.events,['second user']);
-  assert.deepEqual((await backup.syncRead('me/private','token','abc123',pid)).state.events,['remote']);
+  local.events.push(ev('review',1));await sync.run();assert.equal(files.get(path).sha,'sha2');
+  await backup.syncWrite('me/private','token','abc123',snap([ev('other',2)]),files.get(path).sha,pid);
+  await sync.run();assert.deepEqual(local.events.map(e=>e.id),['review','other']);
+  local.events.push(ev('local',3));
+  await backup.syncWrite('me/private','token','abc123',snap([ev('remote',4)]),files.get(path).sha,pid);
+  await sync.run();assert.equal(sync.conflict,false);assert.deepEqual(local.events.map(e=>e.id),['review','other','local','remote']);
+  await backup.syncWrite('me/private','token','second',snap([ev('second user',5)]),null,other);
+  assert.deepEqual((await backup.syncRead('me/private','token','second',other)).state.events.map(e=>e.id),['second user']);
+  assert.deepEqual((await backup.syncRead('me/private','token','abc123',pid)).state.events.map(e=>e.id),['review','other','local','remote']);
   await assert.rejects(backup.syncRead('me/private','token','abc123','../bad'),/Profil-ID/);
  }finally{
   sync.close();global.fetch=originalFetch;global.localStorage=originalStorage;global.AtlasBackup=originalBackup;
@@ -349,4 +349,54 @@ test('personal phrases use valid deterministic dictionary identities and common 
  const D=require('./dictionary.js'),L=require('./learning.js');
  const w=D.studyWord({de:'in Betracht kommen',type:'phrase',article:'',senses:['be worth considering']});assert.ok(D.validWord(w));
  const errors=L.writingChecks('Es gibht uwei zimmer.');assert.ok(errors.some(e=>e.replacement==='gibt'));assert.ok(errors.some(e=>e.replacement==='zwei'));assert.ok(errors.some(e=>e.replacement==='Zimmer'));
+});
+
+test('local encryption derives once but uses unique IVs compatible with existing backup format',async()=>{
+ const initial=await backup.encrypt({events:[]},'abc123'),cipher=await backup.createLocalCipher('abc123',initial);
+ const one=await cipher.encrypt({events:[1]}),two=await cipher.encrypt({events:[1,2]});
+ assert.equal(one.salt,initial.salt);assert.equal(two.salt,initial.salt);assert.notEqual(one.iv,two.iv);
+ assert.deepEqual(await backup.decrypt(two,'abc123'),{events:[1,2]});
+});
+test('resume route is profile-scoped, validates IDs, and recovers a confirmed quiz answer',()=>{
+ const S=require('./session'),m=new Map(),storage={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+ const route={page:'Reader',readerUnit:'B1-work',scroll:721,quiz:{questions:[{skill:'Wort',id:'w1'},{skill:'Grammatik',id:'g2'}],index:0,score:0,startedAt:100,title:'Test',missed:[]}};
+ assert.ok(S.write(storage,'profile1',route));assert.equal(S.read(storage,'profile2'),null);
+ const cached=S.read(storage,'profile1');assert.equal(cached.readerUnit,'B1-work');assert.equal(cached.scroll,721);
+ const recovered=S.recoverQuiz(cached.quiz,{events:[{skill:'Wort',id:'w1',at:99,ok:false},{skill:'Wort',id:'w1',at:101,ok:true}]});
+ assert.equal(recovered.index,1);assert.equal(recovered.score,1);assert.equal(S.sanitize({page:'untrusted'}),null);
+});
+test('tutor request uses the actual learner answer, level and relevant task, not unrelated mistakes',()=>{
+ const T=require('./tutor-engine');
+ const messages=T.buildMessages({mode:'Korrigieren',text:'Es gibht uwei zimmer.',level:'A1',topic:'My apartment'});
+ assert.match(messages[0].content,/Correct ONLY/);assert.match(messages[0].content,/CEFR A1/);assert.equal(messages.at(-1).content,'Learner text to correct:\nEs gibht uwei zimmer.');
+ assert.equal(T.correctionShape('Corrected: Es gibt zwei Zimmer.\nChanges: gibt, zwei, Zimmer.'),'Es gibt zwei Zimmer.');
+ assert.equal(T.correctionShape('This is a German lesson.'),'');
+ const local=T.localCorrection('Es gibht uwei zimmer.',require('./learning').writingChecks);assert.equal(local.corrected,'Es gibt zwei Zimmer.');
+ assert.match(T.buildMessages({mode:'Feedback',text:'mein Wohnung',material:'Reference: meine Wohnung'})[0].content,/Reference: meine Wohnung/);
+ assert.equal(T.extractAnswer([{generated_text:[{role:'user',content:'question'},{role:'assistant',content:'answer'}]}]),'answer');
+ assert.equal(T.extractAnswer([{generated_text:[{role:'user',content:'question'}]}]),'');
+});
+test('cache detection recognizes model files and runtime separately; never confuses model choices',()=>{
+ const T=require('./tutor-engine'),m=T.MODELS.small,base='https://huggingface.co/'+m.id+'/resolve/'+m.revision+'/';
+ const keys=['config.json','tokenizer.json','tokenizer_config.json','onnx/model_quantized.onnx'].map(x=>base+x);
+ const runtime=['transformers-3.8.1.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'].map(x=>'https://example.com/ai-runtime/'+x);
+ assert.equal(T.cacheInventory(keys,'small',runtime).ready,true);assert.equal(T.cacheInventory(keys,'balanced',runtime).ready,false);assert.equal(T.cacheInventory(keys,'small',runtime.slice(0,2)).ready,false);
+});
+test('historical recovery reads a specific encrypted commit, without modifying GitHub',async()=>{
+ const originalFetch=global.fetch,pid='11111111-1111-4111-8111-111111111111',sha='a'.repeat(40);
+ const prior={version:1,level:'A1',events:[{eventId:'before',skill:'Wort',id:'w1',ok:true,at:1}],cards:{},saved:{},mistakes:{}};
+ const encrypted=await backup.encrypt(prior,'abc123'),content=Buffer.from(JSON.stringify(encrypted)).toString('base64');let writes=0;
+ global.fetch=async(url,opt={})=>{
+  const u=new URL(url),respond=data=>({ok:true,status:200,json:async()=>data});
+  if(opt.method==='PUT')writes++;
+  if(u.pathname==='/repos/me/private')return respond({private:true,default_branch:'main'});
+  if(u.pathname==='/user')return respond({id:123,login:'me'});
+  if(u.pathname.endsWith('/commits')){assert.equal(u.searchParams.get('path'),'users/123/profiles/'+pid+'/progress.enc.json');assert.equal(u.searchParams.get('page'),'2');return respond([{sha,commit:{committer:{date:'2026-12-20T22:00:00Z'}}}])}
+  assert.equal(u.searchParams.get('ref'),sha);return respond({type:'file',sha:'oldblob',encoding:'base64',content});
+ };
+ try{
+  assert.deepEqual(await backup.listRevisions('me/private','token',pid,2),[{sha,date:'2026-12-20T22:00:00Z'}]);
+  assert.deepEqual(await backup.readRevision('me/private','token','abc123',pid,sha),prior);
+  await assert.rejects(backup.readRevision('me/private','token','wrong password',pid,sha));assert.equal(writes,0);
+ }finally{global.fetch=originalFetch}
 });

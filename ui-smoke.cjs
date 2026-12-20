@@ -21,9 +21,9 @@ const storage={};Object.defineProperties(storage,{getItem:{value:k=>storage[k]||
 const initialState={version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}};
 storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test learner',envelope:{}});
 let writes=0;
-const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.kind==='init')setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1);if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async()=>initialState,encrypt:async()=>{writes++;return {}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
+const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.kind==='init')setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1);if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async e=>e.mock||initialState,createLocalCipher:async()=>({encrypt:async value=>{writes++;return {mock:JSON.parse(JSON.stringify(value))}}}),encrypt:async value=>{writes++;return {mock:value}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','extension.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','extension.js','session.js','tutor-engine.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
@@ -32,9 +32,9 @@ setTimeout(async()=>{
  press('Start personal practice');assert.ok(root.textContent.includes('Your personal coach'));
  press('5');assert.ok(root.textContent.includes('Start 5 activities'));
  press('Guided conversation');assert.ok(root.textContent.includes('Your goal: Introduce yourself.'));
- press('Ich heiße Alex.');press('Check answer');assert.ok(root.textContent.includes('Correct!'));
- press('✦ Ask tutor');const tutor=all(document.body).find(e=>e.className.includes('contextual-tutor')&&e.open);assert.ok(tutor);assert.ok(root.textContent.includes('Correct!'));press('Close',tutor);assert.ok(root.textContent.includes('Correct!'));press('Continue');
- press('Ich komme aus Spanien.');press('Check answer');press('Finish session');press('Done');
+ press('Ich heiße Alex.');press('Check answer');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Correct!'));
+ press('✦ Explain my answer');const tutor=all(document.body).find(e=>e.className.includes('contextual-tutor')&&e.open);assert.ok(tutor);assert.ok(root.textContent.includes('Correct!'));press('Close',tutor);assert.ok(root.textContent.includes('Correct!'));press('Continue');
+ press('Ich komme aus Spanien.');press('Check answer');await new Promise(r=>setTimeout(r,5));press('Finish session');press('Done');
  assert.ok(root.textContent.includes('Meet someone new'));
  press('Sentence builder');
  const bank=()=>all(root).find(n=>n.className==='order-bank');
@@ -44,18 +44,34 @@ setTimeout(async()=>{
   assert.ok(b,'missing token '+t);b.click();
   if(i===0){press('Undo');const returned=bank().children.find(n=>n.textContent===t&&!n.disabled);returned.click()}
  }
- press('Check answer');assert.ok(root.textContent.includes('Correct!'));
+ press('Check answer');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Correct!'));
  await context.flushStudioProfile();assert.equal(initialState.events.length,3);assert.ok(writes>0);
  press('Exit');press('Open learning passage');assert.ok(root.textContent.includes('Eine neue Kollegin'));
  press('wohne');assert.ok(root.textContent.includes('live'));
- press('Read and answer');press('In Hannover');press('Check answer');press('Continue');press('Mit Anna');press('Check answer');press('Finish session');press('Done');
- const draft=all(root).find(n=>n.tagName==='textarea');draft.value='Ich heiße Alex. Ich wohne in Hannover.';draft.oninput();
+ press('Read and answer');press('In Hannover');press('Check answer');await new Promise(r=>setTimeout(r,5));press('Continue');press('Mit Anna');press('Check answer');await new Promise(r=>setTimeout(r,5));press('Finish session');press('Done');
+ const draft=all(root).find(n=>n.tagName==='textarea');draft.value='Es gibht uwei zimmer.';draft.oninput();
  for(const c of all(root).filter(n=>n.tagName==='input'&&n.type==='checkbox')){c.checked=true;c.onchange()}
- press('Mark writing as practiced');assert.ok(root.textContent.includes('Writing practice completed'));
- press('Correct with local AI');assert.ok(root.textContent.includes('Download / start & ask'));press('Download / start & ask');await new Promise(r=>setTimeout(r,25));assert.ok(root.textContent.includes('Korrektur: Es gibt zwei Zimmer.'));assert.equal(context.lastWorkerRequest.messages.at(-1).content,'Ich heiße Alex. Ich wohne in Hannover.');assert.equal(all(root).find(n=>n.tagName==='textarea').value,'Ich heiße Alex. Ich wohne in Hannover.');
+ press('Mark writing as practiced');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Writing practice completed'));
+ press('Correct with local AI');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Download model & ask'));assert.ok(root.textContent.includes('Es gibt zwei Zimmer.'));press('Download model & ask');await new Promise(r=>setTimeout(r,25));assert.ok(root.textContent.includes('Korrektur: Es gibt zwei Zimmer.'));assert.equal(context.lastWorkerRequest.messages.at(-1).content,'Learner text to correct:\nEs gibht uwei zimmer.');assert.equal(all(root).find(n=>n.tagName==='textarea').value,'Es gibht uwei zimmer.');
  press('Today',ids['st-nav']);press('Daily flashcards');assert.ok(root.textContent.includes('Daily review'));assert.ok(root.textContent.includes('Start balanced review'));
  await context.flushStudioProfile();assert.equal(initialState.events.length,6);assert.equal(initialState.aiUses,1);
- press('Course',ids['st-nav']);press('C2');press('Editorial argument and framing');assert.ok(root.textContent.includes('Vocabulary & collocations'));assert.ok(root.textContent.includes('Grammar in context'));
+ press('Course',ids['st-nav']);press('C2');press('Editorial argument and framing');assert.ok(root.textContent.includes('Vocabulary & collocations'));assert.ok(root.textContent.includes('Grammar in context'));const persisted=JSON.parse(storage['deutsch-studio-route:test']);assert.equal(persisted.page,'Reader');assert.ok(persisted.readerUnit);
+ const secondDraft=all(root).find(n=>n.tagName==='textarea');secondDraft.value='Meine zweite Übung.';secondDraft.oninput();await context.flushStudioProfile();
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'app.js'),'utf8'),context,{filename:'app-reloaded.js'});await new Promise(r=>setTimeout(r,25));
+ assert.ok(root.textContent.includes('Editorial argument and framing'));assert.equal(all(root).find(n=>n.tagName==='textarea').value,'Meine zweite Übung.');
+ // Cached model after an app reload: the context starts it automatically.
+ const spec=context.StudioTutor.MODELS.small,base='https://huggingface.co/'+spec.id+'/resolve/'+spec.revision+'/';
+ const modelKeys=['config.json','tokenizer.json','tokenizer_config.json','onnx/model_quantized.onnx'].map(x=>({url:base+x}));
+ const runtimeKeys=['transformers-3.8.1.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'].map(x=>({url:'https://example.test/ai-runtime/'+x}));
+ const modelCache='deutsch-studio-ai-model-v1:/German-lab/',runtimeCache='deutsch-studio:/German-lab/:ai-wasm-v1';
+ context.caches={keys:async()=>[modelCache,runtimeCache],open:async name=>({keys:async()=>name===modelCache?modelKeys:runtimeKeys})};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'app.js'),'utf8'),context,{filename:'app-reloaded-cached.js'});await new Promise(r=>setTimeout(r,25));
+ press('Correct with local AI');await new Promise(r=>setTimeout(r,30));assert.ok(root.textContent.includes('Model files saved on this device'));assert.ok(root.textContent.includes('Korrektur: Es gibt zwei Zimmer.'));
+ // Replay an unfinished quiz from its stable IDs after refresh.
+ press('Read and answer');const module=context.StudioExtension.modules.find(m=>m.id===persisted.readerUnit);const q=module.questions.find(q=>q.mode==='read');press(q.answer);press('Check answer');await new Promise(r=>setTimeout(r,10));await context.flushStudioProfile();
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'app.js'),'utf8'),context,{filename:'app-reloaded-quiz.js'});await new Promise(r=>setTimeout(r,25));
+ assert.ok(root.textContent.includes('2 / 2'));assert.ok(root.textContent.includes(module.questions.filter(q=>q.mode==='read')[1].prompt));
+
 
  console.log('PASS: coach, dialogue, contextual AI, sentence builder, passage, glossary, writing, review navigation');
  }catch(e){console.error(e);process.exitCode=1}

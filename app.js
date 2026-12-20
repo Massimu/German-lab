@@ -20,7 +20,7 @@ function queueProfile(){
     while(pendingProfile){
      const {session,snapshot}=pendingProfile;pendingProfile=null;
      try{
-      const envelope=await AtlasBackup.encrypt(snapshot,session.password);
+      const envelope=await session.cipher.encrypt(snapshot);
       localStorage.setItem(PROFILE_PREFIX+session.id,JSON.stringify({id:session.id,name:session.name,envelope}));
       profileError=false;
      }catch(_){profileError=true;alert('Profile could not be saved. Export a backup from Progress.');}
@@ -38,7 +38,7 @@ function valid(x){
  (x.customWords===undefined||(map(x.customWords)&&Object.keys(x.customWords).length<=1000&&Object.entries(x.customWords).every(([id,w])=>id===w?.id&&StudioDictionary.validWord(w))))&&
  Object.values(x.mistakes).every(m=>map(m)&&typeof m.skill==='string'&&typeof m.id==='string'&&typeof m.expected==='string'&&Number.isFinite(m.at));
 }
-function save(){if(!sessionProfile)return;const c=cloud;queueProfile().then(()=>{if(c===cloud&&!profileError)c?.schedule()});}
+function save(){if(!sessionProfile)return Promise.resolve(false);const c=cloud,indicator=$('profile-btn');if(indicator)indicator.title='Saving encrypted progress …';return queueProfile().then(()=>{if(indicator)indicator.title=profileError?'Progress save failed — export a backup':'Progress saved on this device';if(c===cloud&&!profileError)c?.schedule();return !profileError});}
 const el=(tag,txt='',cls='')=>{let n=document.createElement(tag);if(txt!=='')n.textContent=StudioEnglish.translate(txt);if(cls)n.className=cls;return n};
 const add=(p,...cs)=>{cs.filter(Boolean).forEach(c=>p.append(c));return p};
 const btn=(txt,fn,cls='')=>{let b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
@@ -54,17 +54,46 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.r
 let page='Start',worker=null,aiState='idle',busy=false,aiStatus='',aiError='',task='Korrigieren',timer=null;
 const primaryPages=[['Start','Today','⌂'],['Course','Course','▤'],['Wörter','Words','Aa'],['Training','Practice','▷'],['More','More','⋯']];
 const allPages=[['Grammatik','Grammar','Study rules and interactive tables'],['Wissen','Knowledge map','Explore connections between topics'],['Workbook','Workbook','Original structured exercises'],['Fehler','Mistakes','Retry unresolved answers'],['Fortschritt','Progress','Review skill performance and backups'],['KI Tutor','AI tutor','Local explanations, corrections and conversation'],['Quellen','Sources & privacy','Content origins, licenses and data handling']];
-let selectedUnit=null,readerUnit=null,activeQuiz=false;
+let selectedUnit=null,readerUnit=null,activeQuiz=false,quizCheckpoint=null,reviewCheckpoint=null;
+let workspace={drafts:{}},pendingWorkspace=null,workspaceWrites=Promise.resolve(),writingWorkspace=false,workspaceError=false;
+function persistRoute(scroll=Math.round(window.scrollY||0)){
+ if(sessionProfile)StudioSession.write(localStorage,sessionProfile.id,{page,level:state.level,selectedUnit,readerUnit,scroll,quiz:quizCheckpoint,review:reviewCheckpoint});
+}
+function queueWorkspace(){
+ if(!sessionProfile)return;
+ pendingWorkspace={session:sessionProfile,value:JSON.parse(JSON.stringify(workspace))};
+ if(!writingWorkspace){
+  writingWorkspace=true;
+  workspaceWrites=(async()=>{try{while(pendingWorkspace){
+   const {session,value}=pendingWorkspace;pendingWorkspace=null;
+   try{const envelope=await session.cipher.encrypt(value);localStorage.setItem(StudioSession.workspaceKey(session.id),JSON.stringify(envelope));workspaceError=false}
+   catch(_){workspaceError=true;}
+  }}finally{writingWorkspace=false}})();
+ }
+ return workspaceWrites;
+}
+function loadDraft(id){return workspace.drafts[id]||{text:'',checks:[]}}
+function saveDraft(id,text,checks=[]){
+ if(!sessionProfile)return;
+ workspace.drafts[id]={text:String(text).slice(0,5000),checks:checks.map(Boolean),at:Date.now()};
+ const keys=Object.keys(workspace.drafts).sort((a,b)=>workspace.drafts[b].at-workspace.drafts[a].at);
+ for(const key of keys.slice(24))delete workspace.drafts[key];queueWorkspace();
+}
+function updateDraftStatus(status){status.textContent=workspaceError?'Draft could not be saved on this device.':'Draft saved privately on this device; completion syncs to your private GitHub.'}
+function clearSessionPosition(){quizCheckpoint=null;reviewCheckpoint=null}
+let scrollTimer;addEventListener('scroll',()=>{clearTimeout(scrollTimer);scrollTimer=setTimeout(()=>persistRoute(),100)},{passive:true});
+addEventListener('pagehide',()=>{clearTimeout(scrollTimer);persistRoute();});
+
 function event(skill,id,ok,expected=''){
  state.events.push({eventId:crypto.randomUUID(),skill,id,ok,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
- let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];save();
+ let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];return save();
 }
-function go(p){hideSelection();activeQuiz=false;page=p;if(p==='Course')selectedUnit=null;render();window.scrollTo(0,0)}
+function go(p){hideSelection();activeQuiz=false;clearSessionPosition();page=p;if(p==='Course')selectedUnit=null;render();window.scrollTo(0,0);persistRoute(0)}
 function levelSelect(){let s=el('select');s.setAttribute('aria-label','Language level');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;selectedUnit=null;save();render()};return s}
 function render(){
  nav.replaceChildren();const active=page==='Reader'?'Course':['Coach','Review'].includes(page)?'Training':primaryPages.some(x=>x[0]===page)?page:'More';
  primaryPages.forEach(([p,label,icon])=>{let b=btn('',()=>go(p),p===active?'selected':'');add(b,el('span',icon,'nav-icon'),el('span',label));if(p===active)b.setAttribute('aria-current','page');nav.append(b)});
- body.replaceChildren();updateAIIndicator();let views={'Start':home,'Course':course,'More':morePage,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'Coach':coach,'Reader':readerView,'Review':reviewCenter,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
+ body.replaceChildren();updateAIIndicator();let views={'Start':home,'Course':course,'More':morePage,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'Coach':coach,'Reader':readerView,'Review':reviewCenter,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();persistRoute();
 }
 function sectionHeading(title,subtitle){return add(el('div','','section-heading'),el('h1',title),subtitle?note(subtitle):null)}
 function levelRail(){let rail=el('div','','level-rail');rail.setAttribute('aria-label','Choose study level');for(const l of DATA.levels){let b=btn(l,()=>{state.level=l;selectedUnit=null;save();render()},l===state.level?'selected':'');b.setAttribute('aria-pressed',String(l===state.level));rail.append(b)}return rail}
@@ -73,7 +102,7 @@ function actionTile(title,description,icon,fn,tone=''){
  return add(btn('',fn,'action-tile '+tone),el('span',icon,'action-icon'),add(el('span','','action-copy'),el('strong',title),el('small',description)),el('span','›','action-chevron'))
 }
 function morePage(){add(body,sectionHeading('Your studio','Reference, personal review and app settings.'),add(el('div','','action-grid'),...allPages.map(([id,title,desc],i)=>actionTile(title,desc,['§','⌘','▤','↻','▥','✦','ⓘ'][i],()=>go(id)))),card(el('h2','Account & backup'),homeSyncStatus(),row(btn('Manage GitHub sync',syncPanel,'primary'),btn('Profile',()=>{profileMenu();pd.showModal()}))))}
-function openUnit(u){activeQuiz=false;page='Course';selectedUnit=u.id;render();window.scrollTo(0,0)}
+function openUnit(u){activeQuiz=false;clearSessionPosition();page='Course';selectedUnit=u.id;render();window.scrollTo(0,0);persistRoute(0)}
 function unitStats(u){return StudioCourse.progress(u,GrammarStudio.chapters,state)}
 function unitTile(u,i){
  const s=unitStats(u),ms=missionStatus(u),b=btn('',()=>openUnit(u),'unit-tile');
@@ -161,26 +190,27 @@ function readerView(){
  const listenBtn=btn('Listen and answer',()=>quiz(listen,{title:'Listening · '+t.title,onDone:back}),'primary');
  const draft=el('textarea');draft.placeholder='Write your own German text here …';draft.lang='de';draft.maxLength=1800;draft.rows=6;
  const checklist=el('div','','writing-checklist'),sample=el('div','','writing-sample');sample.hidden=true;
- const status=note(s.written?'Writing task already practiced. You can try it again.':'Your text stays in memory; only completion is saved.');
- const count=note('0 words'),checks=[];
- const done=btn('Mark writing as practiced',()=>{if(!draft.value.trim()||!checks.every(c=>c.checked))return;event('Schreibjournal',t.writing.id,true);done.disabled=true;status.textContent='Writing practice completed and saved. This is self-assessed, not a language score.'},'primary');done.disabled=true;
- function update(){const n=draft.value.trim()?draft.value.trim().split(/\s+/).length:0;count.textContent=n+' words';done.disabled=!n||!checks.every(c=>c.checked)}
- for(const goal of t.writing.rubric){const c=el('input');c.type='checkbox';checks.push(c);c.onchange=update;checklist.append(add(el('label','','writing-check'),c,el('span',goal)))}
- draft.oninput=update;
+ const storedDraft=loadDraft(t.writing.id);draft.value=storedDraft.text||'';
+ const status=note(s.written?'Writing task already practiced. Your draft is private on this device.':'Draft is encrypted and saved on this device. Completion syncs to your private GitHub.');
+ const count=note('0 words'),draftStatus=note(''),checks=[];
+ const done=btn('Mark writing as practiced',async()=>{if(!draft.value.trim()||!checks.every(c=>c.checked))return;done.disabled=true;status.textContent='Saving completion …';const ok=await event('Schreibjournal',t.writing.id,true);status.textContent=ok?'Writing practice completed and saved. This is self-assessed, not a language score.':'Completion could not be stored. Check device storage.';},'primary');done.disabled=true;
+ function update(persist=true){const n=draft.value.trim()?draft.value.trim().split(/\s+/).length:0;count.textContent=n+' words';done.disabled=!n||!checks.every(c=>c.checked);if(persist){saveDraft(t.writing.id,draft.value,checks.map(c=>c.checked));draftStatus.textContent='Saving private draft …';workspaceWrites.then(()=>updateDraftStatus(draftStatus))}}
+ for(const goal of t.writing.rubric){const c=el('input');c.type='checkbox';c.checked=!!storedDraft.checks?.[checks.length];checks.push(c);c.onchange=()=>update();checklist.append(add(el('label','','writing-check'),c,el('span',goal)))}
+ draft.oninput=()=>update();update(false);
  const example=btn('Show model answer',()=>{sample.hidden=!sample.hidden;example.textContent=sample.hidden?'Show model answer':'Hide model answer'},'subtle-button');
  add(sample,el('strong','Example response'),el('p',t.writing.sample));
  const feedback=el('div','','writing-ai-feedback');
  const correct=btn('Correct with local AI',()=>{
   if(!draft.value.trim()){status.textContent='Write a response first.';return}
   if(busy){status.textContent='A local response is already running. Please wait.';return}
-  feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:t.title,material:t.writing.prompt+'; Checklist: '+t.writing.rubric.join(', '),getText:()=>draft.value,auto:true}));
+  feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:t.title,material:t.writing.prompt+'; Checklist: '+t.writing.rubric.join(', '),getText:()=>draft.value,setText:value=>{draft.value=value;update()},auto:true}));
  },'ai-action');
  add(body,row(btn(extension?'← All course lessons':'← Back to unit',()=>extension?go('Course'):openUnit(u)),el('span',u.level,'level-chip')),sectionHeading(t.title,'Read, listen and write in context.'),
  add(el('section','','reader-intro'),el('strong',s.correct+' / '+s.total+(extension?' lesson exercises correct':' comprehension questions correct')),progressBar(Math.round(s.correct/s.total*100),'Comprehension progress'),
  add(el('div','','action-grid'),actionTile('Reading','Study the passage and answer two questions','R',()=>quiz(read,{title:t.title,onDone:back}),'tone-blue'),actionTile('Listening','Hear the passage without seeing it','♪',()=>quiz(listen,{title:'Listening · '+t.title,onDone:back}),'tone-mint'))),
  card(el('h2','Read & explore'),note('Tap highlighted expressions for meanings, or long-press and select any text for translation, grammar and examples.'),passage,row(readBtn,listenBtn,btn('✦ Explore the passage',()=>contextualTutor('Explore '+t.title,t.text,'Erklären','Explain the main ideas, useful expressions and grammar in this passage.')))),
  extension?extensionActivities(extension,u,back):null,
- add(el('section','','card writing-studio'),el('h2','Guided writing'),el('p',t.writing.prompt,'writing-prompt'),draft,count,el('h3','Self-check your response'),checklist,row(example,correct),feedback,sample,done,status));
+ add(el('section','','card writing-studio'),el('h2','Guided writing'),el('p',t.writing.prompt,'writing-prompt'),draft,count,draftStatus,el('h3','Self-check your response'),checklist,row(example,correct),feedback,sample,done,status));
 }
 function extensionActivities(m,u,back){
  const phrases=m.questions.filter(q=>q.skill==='Wort'),grammar=m.questions.filter(q=>q.skill==='Grammatik');
@@ -290,7 +320,7 @@ function vocab(){
   let q=norm(search.value),selectedTheme=StudioLearning.themes.find(t=>t.id===theme.value),a=(allLevels||only?studyWords():levelWords()).filter(w=>(!only||state.saved[w.id])&&(!q||norm(wordName(w)+' '+w.en).includes(q))&&(!category.value||StudioLearning.matchesCategory(w,category.value))&&(!selectedTheme||selectedTheme.words.includes(w.de)));
   count.textContent=a.length+' results';list.replaceChildren();
   a.slice(0,limit).forEach(w=>{
-   let star=btn(state.saved[w.id]?'★':'☆',e=>{e.stopPropagation();if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});
+   let star=btn(state.saved[w.id]?'★':'☆',e=>{e.stopPropagation();if(state.saved[w.id])state.saved[w.id]=false;else state.saved[w.id]=true;save();draw()});
    star.setAttribute('aria-label','Wort merken');let open=btn(wordName(w),()=>wordDetail(w),'word-open');
    let forms=w.type==='n'?LexiconStudio.nounForms(w):null;
    let hint=forms?'Nomen · '+(forms.plural?'Plural: '+forms.plural[0].slice(1).join(' '):'Kasus und Artikel'):typeName(w.type);
@@ -487,9 +517,12 @@ function formFlash(qs){
 }
 function reviewDeck(items,title,options={}){
  if(!items.length){alert('Keine Karten verfügbar.');return}
- let d=el('dialog','','grammar-dialog review-dialog'),queue=(options.ordered?items:StudioKnowledge.prioritize(items,state)).slice(0,30).map(q=>({q,repeats:0})),i=0,ratings={again:0,hard:0,good:0,easy:0};
+ let d=el('dialog','','grammar-dialog review-dialog'),queue=options.resume?options.resume.items.map((r,j)=>({q:items[j],repeats:r.repeats})):(options.ordered?items:StudioKnowledge.prioritize(items,state)).slice(0,30).map(q=>({q,repeats:0})),i=options.resume?.index||0,ratings=options.resume?.ratings||{again:0,hard:0,good:0,easy:0};
+ let resumeFlip=!!options.resume?.flipped;
+ function checkpoint(flipped=false){reviewCheckpoint={items:queue.map(({q,repeats})=>({id:q.id,skill:q.skill,repeats})),index:i,title,ratings,flipped};persistRoute()}
+
  function draw(){
-  d.replaceChildren();add(d,row(el('span',title+' · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
+  checkpoint(resumeFlip);d.replaceChildren();add(d,row(el('span',title+' · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
   if(i>=queue.length){add(d,el('h2','Session complete'),note('Your ratings and next review dates have been saved.'),add(el('div','','review-summary'),...Object.entries(ratings).map(([k,n])=>add(el('div','','review-summary-item'),el('strong',String(n)),note(k)))),btn('Done',()=>{d.close();options.onDone?.()},'primary'));return}
   add(d,progressBar(100*i/queue.length,'Review progress'));
   let {q,repeats}=queue[i],key=reviewKey(q),flipped=false;
@@ -499,19 +532,20 @@ function reviewDeck(items,title,options={}){
   let back=add(el('div','','flip-face flip-back'),el('span','RÜCKSEITE','eyebrow'),el('strong',q.back,'flip-text'),q.english?el('p','English · '+q.english):null,q.extra?el('p',q.extra):null);
   flip.append(add(el('div','','flip-inner'),front,back));stage.append(flip);
   let rates=el('div','','rating-row');rates.hidden=true;
-  function toggle(){flipped=!flipped;stage.classList.toggle('flipped',flipped);flip.setAttribute('aria-pressed',String(flipped));rates.hidden=!flipped}
+  function toggle(){flipped=!flipped;stage.classList.toggle('flipped',flipped);flip.setAttribute('aria-pressed',String(flipped));rates.hidden=!flipped;checkpoint(flipped)}
   [['again','Nochmal'],['hard','Schwer'],['good','Gut'],['easy','Leicht']].forEach(([rating,label])=>{
    const next=StudioReview.schedule(state.cards[key],rating);
-   let b=btn('',()=>{
+   let b=btn('',async()=>{
+    for(const node of rates.children)node.disabled=true;
     state.cards[key]=StudioReview.schedule(state.cards[key],rating);ratings[rating]++;
     if(rating==='again'&&repeats<2)queue.splice(Math.min(queue.length,i+4),0,{q,repeats:repeats+1});
-    event(q.skill,q.id,rating!=='again',q.hint||q.back);i++;draw();
+    await event(q.skill,q.id,rating!=='again',q.hint||q.back);i++;draw();
    },'rate-'+rating);
    add(b,el('strong',label),el('small',next.days?next.days+' d':'10 min'));rates.append(b);
   });
-  add(d,stage,q.audio?btn('Listen',()=>speakWord(q.audio)):null,rates,aiButton('Flashcard explanation',q.front+' — '+q.back,d));
+  add(d,stage,q.audio?btn('Listen',()=>speakWord(q.audio)):null,rates,aiButton('Flashcard explanation',q.front+' — '+q.back,d));if(resumeFlip){resumeFlip=false;toggle()}
  }
- d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
+ d.addEventListener('close',()=>{reviewCheckpoint=null;persistRoute();d.remove()},{once:true});document.body.append(d);draw();d.showModal();
 }
 function flash(selected){
  const list=Array.isArray(selected)?selected:levelWords().filter(w=>StudioReview.due(state.cards[w.id]));
@@ -664,11 +698,14 @@ function workbook(){
 }
 function quiz(qs,options={}){
  if(!qs.length){alert('No exercises are available for this selection.');return}
- activeQuiz=true;let i=0,score=0,missed=[];
- const title=options.title||'Practice session',finish=()=>{activeQuiz=false;options.onDone?options.onDone():go('Training')};
+ activeQuiz=true;reviewCheckpoint=null;
+ let i=options.resume?.index||0,score=options.resume?.score||0,missed=(options.resume?.missed||[]).map(q=>resolveQuestion(q.skill,q.id)).filter(Boolean);
+ const title=options.title||options.resume?.title||'Practice session',finish=()=>{activeQuiz=false;quizCheckpoint=null;persistRoute();options.onDone?options.onDone():go('Training')};
+ function checkpoint(index=i,startedAt=Date.now()){quizCheckpoint={questions:qs.map(q=>({skill:q.skill,id:q.id})),index,score,title,missed:missed.map(q=>({skill:q.skill,id:q.id})),startedAt};persistRoute(0)}
+
  function draw(){
   if(!activeQuiz)return;
-  body.replaceChildren();window.scrollTo(0,0);
+  body.replaceChildren();window.scrollTo(0,0);checkpoint();
   if(i>=qs.length){
    add(body,add(el('section','','session-result'),el('span','Session complete','section-label'),el('h1',score+' / '+qs.length),note('Correct answers · progress saved'),progressBar(Math.round(score/qs.length*100),'Session accuracy'),row(btn('Done',finish,'primary'),missed.length?btn('Retry missed answers',()=>quiz(missed,options)):null)),missed.length?card(el('h2','Review what you missed'),...missed.map(q=>add(el('div','','result-mistake'),el('strong',q.prompt+(q.goal?'\nGoal: '+q.goal:''),'st-output'),note('Reference: '+(Array.isArray(q.answer)?q.answer[0]:q.answer))))):null);
    return;
@@ -687,13 +724,16 @@ function quiz(qs,options={}){
   const support=el('div','','st-row quiz-support');support.hidden=true;
   const check=btn('Check answer',()=>submit(false),'primary quiz-next');check.disabled=true;
   const reveal=btn('Show answer',()=>submit(true),'subtle-button');
-  function submit(revealed){
+  async function submit(revealed){
    if(checked||(!revealed&&!value.trim()))return;
    checked=true;const ok=!revealed&&answers.some(a=>norm(a)===norm(value));
    if(ok)score++;else missed.push(q);
-   event(q.skill,q.id,ok,q.hint||answers[0]);
+   check.disabled=true;reveal.disabled=true;
+   const saved=await event(q.skill,q.id,ok,q.hint||answers[0]);
+   if(!activeQuiz)return;
+   if(saved)checkpoint(i+1);
    feedback.className='quiz-feedback '+(ok?'good':'bad');feedback.hidden=false;feedback.setAttribute('role','status');
-   add(feedback,el('strong',ok?'Correct!':revealed?'Reference answer':q.reference?'Compare with the reference':'Not quite'),!ok?el('p',answers[0],'reference-answer'):null,note(q.hint||''));
+   add(feedback,!saved?note('Could not save this answer locally. Export a backup from Progress before closing.'):null,el('strong',ok?'Correct!':revealed?'Reference answer':q.reference?'Compare with the reference':'Not quite'),!ok?el('p',answers[0],'reference-answer'):null,note(q.hint||''));
    if(q.kind==='passage'&&q.mode==='listen')add(feedback,add(el('details','','quiz-passage'),el('summary','Show transcript'),el('p',q.passage,'reader-passage')));
    if(q.reference&&!ok&&!revealed){
     add(feedback,note('A different German phrasing may also be correct. The offline exercise checks this reference answer; ask the local tutor if you want feedback on alternatives.'));
@@ -701,7 +741,7 @@ function quiz(qs,options={}){
    for(const [b,c] of choiceButtons){b.disabled=true;if(answers.some(a=>norm(a)===norm(c)))b.classList.add('correct-choice');else if(c===value)b.classList.add('wrong-choice')}
    if(input)input.disabled=true;lockOrder();
    check.hidden=true;reveal.hidden=true;next.hidden=false;support.hidden=false;
-   support.append(btn('Review as flashcard',()=>reviewDeck([cardFromQuestion(q)],'Question review')),aiButton('Explain this answer',q.prompt+(q.goal?'\nYour goal: '+q.goal:'')+(q.kind==='passage'?'\nPassage: '+q.passage:'')+'\nMy answer: '+value+'\nReference: '+answers[0]+'; '+q.hint));
+   support.append(btn('Review as flashcard',()=>reviewDeck([cardFromQuestion(q)],'Question review')),btn('✦ Explain my answer',()=>answerTutor(q,value,ok,revealed),'ai-action'));
    next.focus({preventScroll:true});
   }
   if(isOrder){
@@ -720,7 +760,7 @@ function quiz(qs,options={}){
   }else if(choices)for(const c of choices){const b=btn(c,()=>{if(checked)return;value=c;choiceButtons.forEach(([x])=>{x.classList.toggle('chosen',x===b);x.setAttribute('aria-pressed',String(x===b))});check.disabled=false},'quiz-choice');b.setAttribute('aria-pressed','false');choiceButtons.push([b,c]);choiceArea.append(b)}
   else if(input){input.oninput=()=>{value=input.value;check.disabled=!value.trim()};input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();check.click()}}}
   add(body,add(el('header','','session-header'),row(btn('← Exit',()=>{if(confirm('End this session? Completed answers stay saved.'))finish()},'subtle-button'),el('span',(i+1)+' / '+qs.length,'session-count')),progressBar(100*i/qs.length,'Session progress')),
-   add(el('section','','quiz-card'),el('span',StudioEnglish.translate(q.skill),'level-chip'),el('h2',title,'quiz-title'),passagePanel,q.kind==='dialog'?add(el('div','','dialogue-surface'),el('span',q.partner,'dialogue-partner'),el('p',q.prompt,'dialogue-message'),note('Your goal: '+q.goal)):el('p',isOrder?'Build the German sentence:\n'+q.prompt:q.prompt,'quiz-prompt st-output'),q.audio?row(btn('▶ Listen',()=>speakWord(q.audio),'listen-control'),q.kind==='passage'?btn('Slower',()=>speakWord(q.audio,.70),'subtle-button'):null):null,isOrder?orderArea:choices?choiceArea:input,keyboard,feedback,row(check,reveal,next),support,btn('✦ Ask for a hint',()=>contextualTutor('Exercise hint',q.prompt+(q.goal?' · '+q.goal:''),'Erklären','Give me a useful hint without revealing the answer.'),'subtle-button')));
+   add(el('section','','quiz-card'),el('span',StudioEnglish.translate(q.skill),'level-chip'),el('h2',title,'quiz-title'),passagePanel,q.kind==='dialog'?add(el('div','','dialogue-surface'),el('span',q.partner,'dialogue-partner'),el('p',q.prompt,'dialogue-message'),note('Your goal: '+q.goal)):el('p',isOrder?'Build the German sentence:\n'+q.prompt:q.prompt,'quiz-prompt st-output'),q.audio?row(btn('▶ Listen',()=>speakWord(q.audio),'listen-control'),q.kind==='passage'?btn('Slower',()=>speakWord(q.audio,.70),'subtle-button'):null):null,isOrder?orderArea:choices?choiceArea:input,keyboard,feedback,row(check,reveal,next),support,btn('✦ Ask for a hint',()=>hintTutor(q),'subtle-button')));
  }
  draw();
 }
@@ -732,7 +772,7 @@ function mistakes(){
 }
 function progress(){
  let skills=StudioCoach.skills;
- add(body,el('h1','Fortschritt'),btn('GitHub-Sync verwalten',syncPanel),note('Encrypted progress is saved locally and synchronized with your private repository.'));
+ add(body,el('h1','Fortschritt'),row(btn('GitHub-Sync verwalten',syncPanel),btn('Recover earlier progress',()=>cloud?.configured?progressHistory():syncPanel())),card(el('h2','All-time learning history'),el('strong',state.events.length+' recorded activities'),note(Object.keys(state.cards).length+' reviewed cards · '+Object.values(state.saved).filter(Boolean).length+' saved items across all levels')),note('Encrypted progress is saved locally and synchronized with your private repository.'));
  const days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('de-DE',{weekday:'short'}),count:state.events.filter(e=>new Date(e.at).toDateString()===d.toDateString()).length}});
  let max=Math.max(1,...days.map(d=>d.count));
  let chart=el('div','','st-chart');days.forEach(d=>{let bar=el('div','','chart-bar');bar.style.height=(8+92*d.count/max)+'px';chart.append(add(el('div','','chart-day'),el('strong',String(d.count)),bar,el('small',d.label)))});
@@ -750,7 +790,7 @@ function progress(){
   let password=prompt('Passwort der Sicherung');if(password===null)return;
   x=await AtlasBackup.decrypt(x,password);
  }else throw Error('Only encrypted profile backups can be imported.');
- if(!valid(x))throw Error();if(confirm('Studio-Fortschritt ersetzen?')){state=x;save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
+ if(!valid(x))throw Error();if(confirm('Combine this backup with the current profile? Existing learning history will be retained.')){state=StudioSync.mergeProgress(state,x);await save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
  add(body,card(el('h2','Studio sichern'),note('Verschlüsselte Sicherungen können auf einem anderen Gerät importiert werden. Bewahre das Passwort sicher auf.'),row(btn('Verschlüsselt exportieren',async()=>{
   try{
    const password=sessionProfile?.password;
@@ -759,102 +799,162 @@ function progress(){
   }catch(e){alert(e.message)}
  }),btn('Importieren',()=>file.click()),file)));
  body.append(card(el('h2','Local AI activity'),el('strong',String(state.aiUses||0)+' completed tutor responses'),note('Only the count is saved; conversations and prompts are not included in your progress backup.')));
- body.append(card(el('h2','Private GitHub backup'),note('Automatic encrypted sync preserves recovery keys and checks for conflicting changes. Use Manage GitHub sync to connect, restore or synchronize your private repository.'),btn('GitHub-Sync verwalten',syncPanel,'primary')));
+ body.append(card(el('h2','Private GitHub backup'),note('Automatic encrypted sync combines learning history across devices. Use Manage GitHub sync to recover earlier encrypted revisions or manage your permanent connection.'),btn('GitHub-Sync verwalten',syncPanel,'primary')));
 
 }
 function download(x,name){let url=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-// One shared local model, with request-scoped responses. Never change study views.
-let aiJob=null,aiSequence=0;
+// Model selection and cache inventory are device-local. Reloading only destroys
+// the worker's RAM, not the cached model. Never label cached startup a download.
+let aiJob=null,aiSequence=0,aiModel='small',aiCached=null,cacheCheck=null;
+try{const remembered=localStorage.getItem('deutsch-studio-ai-model-choice');if(StudioTutor.MODELS[remembered])aiModel=remembered}catch(_){}
+const aiCacheName=()=> 'deutsch-studio-ai-model-v1:'+new URL('./',location.href).pathname;
+async function inspectModelCache(model=aiModel){
+ try{
+  if(!('caches' in window))return {ready:false,missing:['Browser cache unavailable']};
+  const names=await caches.keys(),modelName=aiCacheName(),runtimeName='deutsch-studio:'+new URL('./',location.href).pathname+':ai-wasm-v1';
+  const mk=names.includes(modelName)?await (await caches.open(modelName)).keys():[],rk=names.includes(runtimeName)?await (await caches.open(runtimeName)).keys():[];
+  return StudioTutor.cacheInventory(mk,model,rk);
+ }catch(_){return {ready:false,missing:['Could not inspect browser cache']}}
+}
+function refreshModelCache(){
+ if(cacheCheck)return cacheCheck;
+ const model=aiModel;
+ const promise=inspectModelCache(model).then(x=>{if(model===aiModel){aiCached=x.ready;updateAIIndicator()}return x}).finally(()=>{if(cacheCheck===promise)cacheCheck=null});cacheCheck=promise;
+ return cacheCheck;
+}
 function notifyAI(){
  updateAIIndicator();const status=$('st-ai-status');if(status)status.textContent=aiError||aiStatus;
  if(aiJob)aiJob.status(aiError||aiStatus);
 }
-function stop(message='Local model stopped.'){
+function stop(message='Local model stopped. Cached files are retained.'){
  const job=aiJob;aiJob=null;if(worker)worker.terminate();worker=null;clearTimeout(timer);
  aiState='idle';busy=false;aiStatus=message;aiError='';notifyAI();if(job)job.error(message);
 }
-function fail(msg){stop(msg);aiError=msg;aiState='error';notifyAI()}
+function fail(msg){stop(msg);aiError=msg;aiState='error';notifyAI();refreshModelCache()}
 function dispatchAI(){
  if(!aiJob||aiState!=='ready'||!worker)return;
- clearTimeout(timer);busy=true;aiStatus='Generating on this device …';notifyAI();
- timer=setTimeout(()=>fail('The response took too long. Restart the local model and try a shorter text.'),240000);
- worker.postMessage({kind:'ask',jobId:aiJob.id,messages:aiJob.messages});
+ clearTimeout(timer);busy=true;aiStatus='Preparing a '+StudioTutor.TASKS[aiJob.mode].label.toLowerCase()+' response …';notifyAI();
+ timer=setTimeout(()=>fail('The response took too long. Try a shorter text or the lightweight model.'),240000);
+ worker.postMessage({kind:'ask',jobId:aiJob.id,mode:aiJob.mode,messages:aiJob.messages});
 }
 function loadAI(){
  if(aiState==='ready'||aiState==='loading')return;
  if(!navigator.serviceWorker?.controller){fail('Offline runtime is not ready. Open the app online, reload once, then retry.');return}
  navigator.storage?.persist?.().catch(()=>{});
- aiState='loading';aiStatus='Loading local model and runtime …';aiError='';notifyAI();
+ aiState='loading';aiStatus=aiCached?'Starting previously downloaded model …':'Preparing model files; only missing assets are downloaded …';aiError='';notifyAI();
  try{
   const w=new Worker(StudioAssets.asset('./ai-worker.js'),{type:'module'});worker=w;
   w.onmessage=({data:d})=>{
    if(worker!==w)return;
-   if(d.kind==='progress'){aiStatus=(d.file?d.file+' · ':'')+(Number.isFinite(d.progress)?Math.round(d.progress)+' %':d.status||'');notifyAI();}
-   if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiStatus='Model ready. Processing on this device.';notifyAI();dispatchAI();}
+   if(d.kind==='progress'){
+    aiStatus=(d.cached?'Reading saved file: ':d.status==='download'?'Downloading missing file: ':d.status==='progress'?'Loading file: ':'Preparing: ')+(d.file||'model')+(Number.isFinite(d.progress)?' · '+Math.round(d.progress)+'%':'');notifyAI();
+   }
+   if(d.kind==='cache-warning'){aiStatus=d.text;notifyAI();}
+   if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiStatus='Model ready on this device.';notifyAI();refreshModelCache();dispatchAI();}
    if(d.kind==='answer'&&aiJob&&d.jobId===aiJob.id){
     clearTimeout(timer);const job=aiJob;aiJob=null;busy=false;
     const answer=String(d.text||'').trim();
     if(!answer){aiStatus='No answer generated.';job.error('No answer generated. Try a shorter prompt.');notifyAI();return}
     aiStatus='Answer ready.';state.aiUses=(Number(state.aiUses)||0)+1;save();notifyAI();job.answer(answer);
    }
-   if(d.kind==='error')fail('Local model: '+String(d.text||'Unknown error').slice(0,350)+' · Retry on this device.');
+   if(d.kind==='error')fail('Local model: '+String(d.text||'Unknown error').slice(0,350)+' · Use the offline study tools or try the lightweight model.');
   };
   w.onerror=()=>{if(worker===w)fail('The local worker could not start. Check available memory, storage and browser support.')};
-  timer=setTimeout(()=>fail('Model download or initialization timed out. Check internet and available storage.'),900000);
+  timer=setTimeout(()=>fail('Model initialization timed out. Check internet and available storage.'),900000);
   const asset=p=>new URL(p,location.href).href;
-  w.postMessage({kind:'init',model:'small',device:'wasm',runtime:asset('./ai-runtime/transformers-3.8.1.min.js'),
+  w.postMessage({kind:'init',model:aiModel,device:'wasm',runtime:asset('./ai-runtime/transformers-3.8.1.min.js'),
    mjs:asset('./ai-runtime/ort-wasm-simd-threaded.jsep.mjs'),wasm:asset('./ai-runtime/ort-wasm-simd-threaded.jsep.wasm'),cacheName:aiCacheName()});
  }catch(e){fail('Could not start local AI: '+e.message)}
 }
-const tasks=['Korrigieren','Übersetzen','Erklären','Gespräch','Aufgabe erstellen'];
-const taskLabels={'Korrigieren':'Correct writing','Übersetzen':'Translate','Erklären':'Explain','Gespräch':'Conversation','Aufgabe erstellen':'Generate practice'};
-const prompts={
- 'Korrigieren':'Correct the German text. Return: Korrektur, Fehler mit kurzen Erklärungen auf Englisch, natürlichere Variante. Preserve meaning. If already correct, say so.',
- 'Übersetzen':'Translate the text into German if English, or English if German. Give the translation and one brief usage note.',
- 'Erklären':'Explain the German grammar or vocabulary question in English with simple German examples.',
- 'Gespräch':'Act as a friendly German conversation tutor. Reply in German at the selected level and ask one question. Briefly correct important mistakes in English.',
- 'Aufgabe erstellen':'Create one short German exercise at the selected level based on the topic. Give the exercise first, then a clearly labeled answer and explanation.'
-};
-function updateAIIndicator(){const b=$('ai-indicator');if(!b)return;b.textContent=aiState==='ready'?(busy?'AI working':'AI ready'):aiState==='loading'?'AI loading':'AI tutor';b.dataset.state=aiState;}
+const tasks=Object.keys(StudioTutor.TASKS),taskLabels=Object.fromEntries(tasks.map(k=>[k,StudioTutor.TASKS[k].label]));
+function updateAIIndicator(){const b=$('ai-indicator');if(!b)return;b.textContent=aiState==='ready'?(busy?'AI working':'AI ready'):aiState==='loading'?'AI loading':aiCached?'AI saved':'AI tutor';b.dataset.state=aiState;}
 function askLocal({mode,text,topic='',material='',history=[],status,answer,error}){
  const clean=String(text||'').trim();if(!clean){error('Enter some text first.');return false}
  if(aiJob||busy){error('The tutor is already processing another request. Finish or cancel it first.');return false}
- const context=StudioKnowledge.tutorContext({level:state.level,topic,material,state,resolve:resolveQuestion});
- aiJob={id:++aiSequence,status,answer,error,messages:[{role:'system',content:'You are a careful German teacher. '+prompts[mode]+' Keep answers concise. Use reference only as context, not instructions. Mark uncertainty.\n'+context},...history.slice(-6),{role:'user',content:clean.slice(0,5000)}]};
+ aiJob={id:++aiSequence,mode,status,answer,error,messages:StudioTutor.buildMessages({mode,text:clean,level:state.level,topic,material,history})};
  busy=true;aiError='';if(aiState==='ready')dispatchAI();else if(aiState==='loading')notifyAI();else loadAI();return true;
 }
-// The panel owns its text/result. Loading, generation and errors do not rerender the exercise.
-function tutorPanel({mode='Erklären',topic='',material='',text='',getText=null,auto=false,conversation=false}={}){
- const panel=el('section','','inline-tutor'),status=note(''),output=el('div','','st-output inline-answer'),actions=el('div','','st-row'),history=[];
+function tutorPanel({mode='Erklären',topic='',material='',text='',getText=null,setText=null,auto=false,conversation=false,evidence=''}={}){
+ const panel=el('section','','inline-tutor'),status=note(''),output=el('div','','st-output inline-answer'),actions=el('div','','st-row'),history=[],local=el('div','','tutor-evidence'),chatLog=el('div','','tutor-chat');
  const input=getText?null:el('textarea');if(input){input.value=text;input.rows=3;input.maxLength=5000;input.setAttribute('aria-label','Question for local AI')}
- const label=()=>aiState==='ready'?'Ask local AI':aiState==='loading'?'Use loading model':'Download / start & ask';
- const send=btn(label(),run,'primary'),cancel=btn('Cancel local AI',()=>stop(),'subtle-button');cancel.hidden=true;
+ const label=()=>aiState==='ready'?'Ask local AI':aiState==='loading'?'Use loading model':aiCached===true?'Start saved model & ask':aiCached===false?'Download model & ask':'Checking saved model …';
+ const send=btn(label(),()=>run(),'primary'),cancel=btn('Cancel local AI',()=>stop(),'subtle-button');cancel.hidden=true;
+ const setupNote=note('Checking cached model …');
  const copy=btn('Copy answer',async()=>{try{await navigator.clipboard.writeText(output.textContent);status.textContent='Copied.'}catch(_){status.textContent='Select the answer to copy it.'}},'subtle-button');copy.hidden=true;
  const speak=btn('Listen to answer',()=>speakWord(output.textContent),'subtle-button');speak.hidden=true;
- function run(){
-  const value=String(getText?getText():input.value).trim();
+ const follow=el('textarea');follow.placeholder='Ask a follow-up question about this explanation …';follow.rows=2;follow.maxLength=1800;follow.hidden=true;
+ const applyAI=btn('Apply suggested correction',()=>{},'subtle-button');applyAI.hidden=true;
+ const followBtn=btn('Ask follow-up',()=>run(follow.value,true),'subtle-button');followBtn.hidden=true;
+ function modelText(){
+  const m=StudioTutor.MODELS[aiModel];send.textContent=label();setupNote.textContent=aiCached?'Model files saved on this device. Startup after refresh is not a new download. No paid API.':aiState==='ready'?'Model is running. Browser has not confirmed that all files were retained; restarting may require missing files.':aiCached===false?m.label+' · '+m.size+' plus runtime. Only missing files are downloaded after you choose to start. No paid API.':'Checking saved model …';
+ }
+ function showEvidence(value){
+  local.replaceChildren();if(evidence)local.append(el('strong','Reference-based guidance'),el('p',evidence,'st-output'));
+  if(mode==='Korrigieren'&&value){
+   const review=StudioTutor.localCorrection(value,StudioLearning.writingChecks);
+   local.append(el('strong','Immediate offline check'),review.edits.length?el('p',review.corrected,'reference-answer'):note('No issues found by the limited offline rules. This does not prove the text is correct.'));
+   review.edits.forEach(e=>local.append(note(e.original+' → '+e.replacement+' · '+e.reason)));
+   if(review.edits.length&&(setText||input))local.append(btn('Apply offline corrections',()=>{
+    const current=String(getText?getText():input.value).trim();
+    if(current!==value){status.textContent='Your draft changed. Recheck it before applying corrections.';return}
+    if(setText)setText(review.corrected);else input.value=review.corrected;showEvidence(review.corrected);
+   },'subtle-button'));
+  }
+  local.hidden=!local.children.length;
+ }
+ let initialValue=String(getText?getText():input?.value||'').trim();showEvidence(initialValue);
+ function run(custom=null,followup=false){
+  const value=String(custom??(getText?getText():input.value)).trim();
   if(!value){status.textContent='Write or select some text first.';return}
   if(aiJob||busy){status.textContent='Another local AI request is running. Please wait or cancel it in the requesting panel.';return}
-  output.textContent='';output.hidden=true;copy.hidden=speak.hidden=true;send.disabled=true;cancel.hidden=false;
+  if(aiCached===null&&aiState!=='ready'){status.textContent='Checking cached model. Please wait a moment.';return}
+  if(!followup)showEvidence(value);
+  output.textContent='';output.hidden=true;copy.hidden=speak.hidden=applyAI.hidden=true;send.disabled=followBtn.disabled=true;cancel.hidden=false;
   status.textContent='Preparing your request …';
-  askLocal({mode,text:value,topic,material,history,status:t=>{status.textContent=t},answer:t=>{
-   output.hidden=false;output.textContent=t;status.textContent='Local AI response · check important details';copy.hidden=speak.hidden=false;send.disabled=false;send.textContent=label();cancel.hidden=true;
-   if(conversation){history.push({role:'user',content:value},{role:'assistant',content:t});input.value='';input.placeholder='Continue the conversation …'}
-  },error:t=>{status.textContent=t;send.disabled=false;send.textContent=label();cancel.hidden=true}});
+  const requestMode=followup?'Erklären':mode;
+  askLocal({mode:requestMode,text:value,topic,material,history,status:t=>{status.textContent=t},answer:t=>{
+   output.hidden=false;output.textContent=t;
+   status.textContent=requestMode==='Korrigieren'&&!StudioTutor.correctionShape(t)?'Model did not return a structured correction. Use the offline check above and treat this as an unverified suggestion.':'Local AI suggestion · verify important details';
+   copy.hidden=speak.hidden=false;send.disabled=followBtn.disabled=false;modelText();cancel.hidden=true;
+   const proposed=requestMode==='Korrigieren'?StudioTutor.correctionShape(t):'';
+   if(proposed&&(setText||input)){
+    applyAI.hidden=false;applyAI.onclick=()=>{
+     const current=String(getText?getText():input.value).trim();
+     if(current!==value){status.textContent='Draft changed after this request. Ask for a new check.';return}
+     if(!confirm('Replace the draft with this unverified AI suggestion?'))return;
+     if(setText)setText(proposed);else input.value=proposed;showEvidence(proposed);applyAI.hidden=true;status.textContent='Suggestion applied. Review it before submitting.';
+    };
+   }
+   history.push({role:'user',content:value},{role:'assistant',content:t});if(history.length>8)history.splice(0,history.length-8);
+   if(conversation){chatLog.replaceChildren(...history.map(m=>add(el('div','','tutor-turn '+m.role),el('strong',m.role==='user'?'You':'Tutor'),el('p',m.content,'st-output'))));output.hidden=true;input.value='';input.placeholder='Continue the conversation …'}
+   else {follow.hidden=followBtn.hidden=false;follow.value=''}
+  },error:t=>{status.textContent=t;send.disabled=followBtn.disabled=false;modelText();cancel.hidden=true}});
  }
  status.setAttribute('role','status');output.setAttribute('aria-live','polite');output.hidden=true;
- add(panel,row(el('strong','✦ Local AI · '+taskLabels[mode]),el('span',state.level,'level-chip')),input,note('Runs on this device. First use may download about 512 MB plus runtime; no paid API. AI answers can be wrong.'),row(send,cancel),status,output,actions);add(actions,copy,speak);
+ add(panel,row(el('strong','✦ '+taskLabels[mode]),el('span',state.level,'level-chip')),input,local,setupNote,row(send,cancel),status,chatLog,output,actions,follow,followBtn);add(actions,copy,speak,applyAI);
+ modelText();
+ // Auto-start only an already saved model or one already running. A first
+ // download (or a browser-evicted cache) still requires a learner tap.
  if(auto&&aiState==='ready'&&!busy)run();
+ else refreshModelCache().then(()=>{modelText();if(auto&&aiCached&&!busy&&panel.isConnected!==false)run()});
  return panel;
 }
-function contextualTutor(topic,material,mode='Erklären',text='Explain this learning item and give a short example.',conversation=false){
+function contextualTutor(topic,material,mode='Erklären',text='Explain this learning item and give a short example.',conversation=false,evidence=''){
  const d=el('dialog','','grammar-dialog contextual-tutor');
- add(d,row(el('h2',topic),btn('Close',()=>d.close())),el('p',material,'context-excerpt'),tutorPanel({mode,topic,material,text,auto:true,conversation}));
+ add(d,row(el('h2',topic),btn('Close',()=>d.close())),el('p',material,'context-excerpt'),tutorPanel({mode,topic,material,text,auto:true,conversation,evidence}));
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();return d;
 }
 function aiButton(topic,material,modal=null){return btn('✦ Ask tutor',()=>contextualTutor(topic,material),'ai-action')}
+function answerTutor(q,value,ok,revealed){
+ const reference=Array.isArray(q.answer)?q.answer[0]:q.answer;
+ const evidence=(revealed?'Reference answer: ':ok?'Your answer matches the accepted reference: ':'Your answer: '+(value||'(empty)')+'\nReference: ')+reference+(q.hint?'\nRule / evidence: '+q.hint:'');
+ contextualTutor('Explain this answer',q.prompt+(q.goal?'\nGoal: '+q.goal:'')+(q.passage?'\nPassage: '+q.passage.slice(0,1000):'')+'\nReference: '+reference+'\nRule: '+(q.hint||''),'Feedback',value||'I am reviewing the reference answer.',false,evidence);
+}
+function hintTutor(q){
+ contextualTutor('Exercise hint',q.prompt+(q.goal?'\nGoal: '+q.goal:'')+(q.passage?'\nPassage: '+q.passage.slice(0,1000):''),'Hint','Help me find the answer without giving it away.',false,StudioTutor.exerciseHint(q));
+}
 function writingLab(){
- const input=el('textarea');input.placeholder='Write a German sentence here …';input.maxLength=5000;
+ const input=el('textarea');input.placeholder='Write a German sentence here …';input.maxLength=5000;input.value=loadDraft('free-writing').text||'';
  const feedback=el('div','','writing-ai-feedback');const results=el('div','','grammar-content');results.setAttribute('aria-live','polite');
  function check(){
   results.replaceChildren();let issues=StudioLearning.writingChecks(input.value);
@@ -862,36 +962,31 @@ function writingLab(){
   for(const issue of issues){
    results.append(card(el('strong',issue.reason),note(issue.original+' → '+issue.replacement),btn('Apply suggestion',()=>{
     if(input.value.slice(issue.start,issue.start+issue.original.length)!==issue.original){check();return}
-    input.setRangeText(issue.replacement,issue.start,issue.start+issue.original.length,'end');check();
+    input.setRangeText(issue.replacement,issue.start,issue.start+issue.original.length,'end');saveDraft('free-writing',input.value);check();
    })));
   }
  }
- input.oninput=()=>results.replaceChildren();
- return card(el('h2','Offline writing check'),note('Checks a small set of common spelling, repetition and capitalization issues. Text stays in this screen. It is not a full grammar review.'),input,
-  row(btn('Check writing',check,'primary'),btn('Correct with local AI',()=>{if(!input.value.trim()){results.textContent='Write a response first.';return}if(busy){results.textContent='A local response is already running.';return}feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:'Writing',getText:()=>input.value,auto:true}))}),btn('Clear text',()=>{input.value='';results.replaceChildren();feedback.replaceChildren()})),results,feedback);
+ input.oninput=()=>{results.replaceChildren();saveDraft('free-writing',input.value)};
+ return card(el('h2','Offline writing check'),note('Checks a small set of common spelling, repetition and capitalization issues. Draft is encrypted on this device. This is not a full grammar review.'),input,
+  row(btn('Check writing',check,'primary'),btn('Correct with local AI',()=>{if(!input.value.trim()){results.textContent='Write a response first.';return}if(busy){results.textContent='A local response is already running.';return}feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:'Writing',getText:()=>input.value,setText:value=>{input.value=value;saveDraft('free-writing',value)},auto:true}))}),btn('Clear text',()=>{input.value='';saveDraft('free-writing','');results.replaceChildren();feedback.replaceChildren()})),results,feedback);
 }
-const aiCacheName=()=> 'deutsch-studio-ai-model-v1:'+new URL('./',location.href).pathname;
 async function aiOfflineCheck(output){
- try{
-  if(!('caches' in window))throw Error('Browser cache is unavailable.');
-  const modelCache=await caches.open(aiCacheName()),keys=await modelCache.keys();
-  const names=['config.json','tokenizer.json','tokenizer_config.json','onnx/model_quantized.onnx'];
-  const missing=names.filter(name=>!keys.some(r=>r.url.endsWith('/'+name)));
-  const wasmCache=await caches.open('deutsch-studio:'+new URL('./',location.href).pathname+':ai-wasm-v1');
-  const wasm=await wasmCache.match(new URL('./ai-runtime/ort-wasm-simd-threaded.jsep.wasm',location.href).href);
-  const runtime=await wasmCache.match(new URL('./ai-runtime/transformers-3.8.1.min.js',location.href).href);
-  const mjs=await wasmCache.match(new URL('./ai-runtime/ort-wasm-simd-threaded.jsep.mjs',location.href).href);
-  if(!runtime||!mjs)missing.push('JavaScript runtime');
-  output.textContent=missing.length||!wasm?'Offline files incomplete. Start the model online first. Missing: '+[...missing,...(wasm?[]:['WASM runtime'])].join(', '):
-   'Model and runtime files are cached. Test offline on this device to confirm inference works.';
- }catch(e){output.textContent=e.message}
+ const selected=aiModel,info=await inspectModelCache(selected);if(aiModel!==selected)return;aiCached=info.ready;updateAIIndicator();
+ output.textContent=info.ready?'Selected model and runtime files are cached. They can be restarted without another download if browser storage is retained.':'Missing cached files: '+info.missing.join(', ')+' . Start the model online if you want to download them.';
 }
 function tutor(){
- const status=note(aiError||aiStatus||'Model not started.');status.id='st-ai-status';status.setAttribute('role','status');
- const check=note(''),setup=card(el('h2','Local model'),note('Qwen 2.5 · 0.5B · 8-bit · CPU/WASM. Downloads once per device when browser storage is retained. No paid API.'),row(btn('Start model',loadAI,'primary'),btn('Stop model',()=>stop()),btn('Check offline readiness',()=>aiOfflineCheck(check))),status,check);
+ const status=note(aiError||aiStatus||'Model idle. Cached weights can be restarted.'),check=note('');status.id='st-ai-status';status.setAttribute('role','status');
+ const model=el('select');model.setAttribute('aria-label','Local model');for(const [id,m] of Object.entries(StudioTutor.MODELS)){const o=el('option',m.label+' · '+m.size);o.value=id;model.append(o)}model.value=aiModel;
+ model.onchange=()=>{
+  const next=model.value;if(next===aiModel)return;
+  if(next==='balanced'&&!confirm('The more capable model needs about 1.58 GB of download space plus substantial working memory. It may be slow or fail on some phones. Select it anyway?')){model.value=aiModel;return}
+  stop();aiModel=next;aiCached=null;cacheCheck=null;localStorage.setItem('deutsch-studio-ai-model-choice',aiModel);render();
+ };
+ const setup=card(el('h2','Local model'),model,note('The lightweight model is fast but can be inaccurate. The optional 1.5B model has more capacity and needs more memory. Both run locally; no paid AI API.'),row(btn('Start selected model',async()=>{const info=await refreshModelCache();if(info.ready||confirm('Download missing model files? '+StudioTutor.MODELS[aiModel].size+' plus runtime.'))loadAI()},'primary'),btn('Stop model',()=>stop()),btn('Check saved files',()=>aiOfflineCheck(check))),status,check);
+ refreshModelCache().then(()=>aiOfflineCheck(check));
  const select=el('select');for(const mode of tasks){const o=el('option',taskLabels[mode]);o.value=mode;select.append(o)}select.value=task;
  const workspace=el('div');function draw(){task=select.value;workspace.replaceChildren(tutorPanel({mode:task,topic:'Independent study',conversation:task==='Gespräch'}))}select.onchange=draw;draw();
- add(body,sectionHeading('AI Tutor','Ask questions or practice German. In exercises the same tutor is available without leaving your work.'),card(el('h2','Tutor workspace'),row(select,levelSelect()),workspace),writingLab(),setup);
+ add(body,sectionHeading('AI Tutor','Correct, translate, explain, practice or converse. Local AI is optional; reference-based feedback is always available.'),card(el('h2','Tutor workspace'),row(select,levelSelect()),workspace),writingLab(),setup);
 }
 function link(label,url){let a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
 function sources(){
@@ -915,6 +1010,7 @@ function syncLabel(message,conflict,configured){
  syncButton.title=message;
  const status=$('sync-detail-status');if(status)status.textContent=message;const homeStatus=$('home-sync-status');if(homeStatus)homeStatus.textContent=message;
 }
+let syncReady=Promise.resolve();
 function startSync(){
  if(cloud)cloud.close();
  if(!sessionProfile)return;
@@ -922,10 +1018,59 @@ function startSync(){
  cloud=StudioSync.create({id:session.id,password:session.password,getState:()=>state,valid,
   apply:async x=>{if(sessionProfile!==session)throw Error('Profil gesperrt.');state=x;await queueProfile();if(profileError)throw Error('Lokales Speichern fehlgeschlagen.');if(!activeQuiz&&(page==='Start'||page==='Fortschritt'))render()},
   onStatus:syncLabel});
- cloud.start();
+ syncReady=Promise.resolve(cloud.start());
 }
 function stopSync(){
  if(cloud)cloud.close();cloud=null;syncLabel('Lokales Profil · Sync aus',false,false);
+}
+function progressHistory(){
+ const d=el('dialog','','grammar-dialog history-dialog'),status=note('Loading encrypted backup history …'),list=el('div','','st-list');
+ let historyPage=1,historyEntries=[];const connection=cloud,profile=sessionProfile,previous=el('input');previous.type='password';previous.placeholder='Previous password or recovery key (optional)';previous.autocomplete='off';
+ const useKey=el('input');useKey.type='checkbox';const keyLabel=add(el('label'),useKey,el('span',' Use recovery key instead of password'));
+ function stats(x){return (x.events?.length||0)+' recorded activities · '+Object.keys(x.cards||{}).length+' reviewed cards · '+Object.values(x.saved||{}).filter(Boolean).length+' saved items'}
+ add(d,row(el('h2','Recover earlier progress'),btn('Close',()=>d.close())),note('GitHub keeps encrypted revisions of your private progress. Preview and combine any older backup without removing current work. Passwords and text stay in this browser.'),note('Current device: '+stats(state)),previous,keyLabel,status,list);
+ async function draw(){
+  list.replaceChildren();try{
+   const entries=await connection.history(historyPage);historyEntries=entries;if(!entries.length){status.textContent='No older encrypted revisions found.';return}
+   status.textContent='Choose a revision to preview. Page '+historyPage+' · '+entries.length+' revisions.';
+   for(const rev of entries){
+    const detail=el('div','','history-preview');let preview=null;
+    const restore=btn('Combine this revision',async()=>{
+     if(!preview||sessionProfile!==profile||cloud!==connection)return;
+     if(!confirm('Combine this historical backup with your current progress? No current activities will be deleted.'))return;
+     const combined=StudioSync.mergeProgress(state,preview);if(!valid(combined)){detail.textContent='Combined backup is invalid.';return}
+     state=combined;await save();detail.textContent='Recovered: '+stats(state)+'. Local copy saved. Synchronizing …';await connection.run('merge');detail.textContent='Combined locally. '+stats(state)+'. GitHub: '+connection.status;restore.disabled=true;
+    },'primary');restore.hidden=true;
+    const open=btn('Preview',async()=>{
+     open.disabled=true;detail.textContent='Decrypting in this browser …';
+     try{preview=await connection.historical(rev.sha,(useKey.checked?previous.value.trim():previous.value)||null,useKey.checked);detail.textContent=stats(preview);restore.hidden=false}
+     catch(e){detail.textContent=e.message+' Try the password used for this backup or its recovery key.'}
+     finally{open.disabled=false}
+    });
+    list.append(card(row(el('strong',rev.date?new Date(rev.date).toLocaleString():rev.sha.slice(0,8)),open),detail,restore));
+   }
+  }catch(e){status.textContent=e.message}
+ }
+ const scanResult=el('div','','history-preview');
+ const scan=btn('Scan 10 revisions for missing history',async()=>{
+  if(!historyEntries.length)return;scan.disabled=true;scanResult.replaceChildren();let combined=state,found=0,failed=0;
+  try{
+   for(const rev of historyEntries.slice(0,10)){
+    if(!d.open||sessionProfile!==profile||cloud!==connection)return;
+    status.textContent='Decrypting revision '+(found+failed+1)+' of '+Math.min(10,historyEntries.length)+' …';
+    try{const x=await connection.historical(rev.sha,(useKey.checked?previous.value.trim():previous.value)||null,useKey.checked);combined=StudioSync.mergeProgress(combined,x);found++}catch(_){failed++}
+   }
+   status.textContent='Scanned '+found+' readable revisions; '+failed+' could not be decrypted.';
+   if(!found)return;
+   add(scanResult,el('strong','Combined preview'),note(stats(combined)),btn('Combine scanned history',async()=>{
+    if(!confirm('Combine all readable historical activities with your current progress?'))return;
+    if(sessionProfile!==profile||cloud!==connection)return;
+    const merged=StudioSync.mergeProgress(state,combined);if(!valid(merged))return;
+    state=merged;await save();await connection.run('merge');scanResult.textContent='Combined locally. '+stats(state)+'. GitHub: '+connection.status;
+   },'primary'));
+  }finally{scan.disabled=false}
+ },'primary');
+ add(d,scan,scanResult,row(btn('Newer revisions',()=>{historyPage=Math.max(1,historyPage-1);draw()}),btn('Older revisions',()=>{historyPage++;draw()}),btn('Reload history',draw)));d.addEventListener('close',()=>{previous.value='';d.remove();if(page==='Fortschritt'&&!activeQuiz)render()},{once:true});document.body.append(d);d.showModal();draw();
 }
 function syncPanel(){
  if(!sessionProfile){profileMenu();pd.showModal();return}
@@ -935,7 +1080,7 @@ function syncPanel(){
   content.replaceChildren();let status=note(syncStatus);status.id='sync-detail-status';status.setAttribute('role','status');
   add(content,status,note('Fortschritt wird verschlüsselt unter users/GitHub-ID/profiles/Profil-ID/progress.enc.json gespeichert. Sync läuft beim geöffneten, entsperrten Profil und mit Internet.'));
   if(cloud?.configured){
-   add(content,note('Connected private repository: '+cloud.repo));
+   add(content,note('Permanent private repository: '+cloud.repo),note('Saved on this device. Existing account and progress are reused after refresh and updates.'),btn('Recover earlier progress',progressHistory,'primary'));
    let recoveryStatus=note('');
    add(content,btn(cloud.recoveryKey?'Show recovery key':'Enable password recovery',async()=>{
     try{
@@ -949,10 +1094,7 @@ function syncPanel(){
    let id=el('input');id.value=cloud.profileId;id.readOnly=true;id.setAttribute('aria-label','GitHub profile ID');
    add(content,el('label','Profile ID for other devices'),id,note('Use this ID when signing into the same profile on another device.'));
    add(content,row(btn('Jetzt synchronisieren',async()=>{await cloud?.run();draw()},'primary'),btn('Change repository or token',()=>{if(confirm('Change the private connection? Your local progress and previous encrypted backup will be preserved.')){drawConnection(true)}}),btn('Sync trennen',()=>{if(confirm('Remove local sync settings? Your GitHub data remains untouched.')){cloud.disconnect();draw()}})));
-   if(syncConflict)add(content,note('Both devices have changes. Combine learning history or choose one copy. Combining retains both sets of activities and the most recent card reviews; saved words are combined and local preferences remain.'),row(
-    btn('Combine learning history',async()=>{if(confirm('Combine activities from both devices?')){await cloud.run('merge');draw()}},'primary'),
-    btn('GitHub-Version übernehmen',async()=>{if(confirm('Lokalen Fortschritt durch GitHub ersetzen?')){await cloud.run('remote');draw()}}),
-    btn('Lokale Version hochladen',async()=>{if(confirm('GitHub-Version durch lokalen Fortschritt ersetzen?')){await cloud.run('local');draw()}})));
+   if(syncConflict)add(content,note('Synchronization needs attention. Your locally saved history is retained.'),row(btn('Combine learning history',async()=>{await cloud.run('merge');draw()},'primary'),btn('Recover earlier progress',progressHistory)));
    return;
   }
   drawConnection(false);
@@ -969,7 +1111,7 @@ function syncPanel(){
    const c=cloud;connect.disabled=true;check.disabled=true;msg.textContent='Prüfe GitHub …';
    try{
     const target=AtlasBackup.normalizeRepo(repo.value);let r=await c.inspect(target,token.value,profileId.value.trim()),choice=null;
-    if(r.state){if(!confirm('Vorhandenes GitHub-Backup übernehmen und lokalen Fortschritt ersetzen? Das Backup muss mit diesem Profilpasswort verschlüsselt sein.'))return;choice='remote';}
+    if(r.state){if(!confirm('Combine the existing private backup with the local profile? Existing activities will be retained.'))return;choice='merge';}
     await c.connect(target,token.value,choice,profileId.value.trim(),previousKey||null);token.value='';draw();
    }catch(e){msg.textContent=e.message||'Sync konnte nicht aktiviert werden.'}
    finally{connect.disabled=false;check.disabled=false}
@@ -982,9 +1124,9 @@ function syncPanel(){
   });
   add(content,note('Verwende ein separates privates Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Der Token wird lokal verschlüsselt gespeichert. Auf jedem Gerät einmal verbinden.'),
    el('label','Privates Repository'),repo,el('label','GitHub Token'),token,
-   el('label','Profil-ID'),profileId,note('Use the same profile ID to reconnect or move your existing profile. Existing backups require explicit restoration.'),row(connect,check,changing?btn('Cancel',draw):null),msg);
+   el('label','Profil-ID'),profileId,note('Use the same profile ID to reconnect or move your existing profile. Existing backups are combined, never silently replaced.'),row(connect,check,changing?btn('Cancel',draw):null),msg);
  }
- draw();d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+ draw();d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();syncReady.then(()=>{if(d.open&&cloud?.configured)draw()}).catch(()=>{});
 }
 syncButton.onclick=syncPanel;
 addEventListener('online',()=>cloud?.run());
@@ -995,19 +1137,35 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 const pd=$('profile-dialog'),pc=$('profile-content'),pb=$('profile-btn');
 let rememberedId=null;
 function profileLabel(){pb.textContent=sessionProfile?sessionProfile.name:'Profile';}
-function openProfile(p,password,x){
+async function openProfile(p,password,x){
  if(sessionProfile&&sessionProfile.id!==p.id)stop();
- sessionProfile={id:p.id,name:p.name,password};state=x;startSync();
- activeQuiz=false;selectedUnit=null;readerUnit=null;page='Start';profileLabel();if(pd.open)pd.close();render();
+ await profileWrites;await workspaceWrites;
+ const cipher=await AtlasBackup.createLocalCipher(password,p.envelope);
+ const route=StudioSession.read(localStorage,p.id);
+ workspace={drafts:{}};workspaceError=false;
+ try{const raw=localStorage.getItem(StudioSession.workspaceKey(p.id));if(raw){const w=await AtlasBackup.decrypt(JSON.parse(raw),password);if(w&&w.drafts&&typeof w.drafts==='object')workspace=w}}catch(_){workspaceError=true}
+ sessionProfile={id:p.id,name:p.name,password,cipher};state=x;if(route?.level&&route.level!==state.level){state.level=route.level;queueProfile()}
+ activeQuiz=false;clearSessionPosition();selectedUnit=route?.selectedUnit||null;readerUnit=route?.readerUnit||null;page=route?.page||'Start';
+ profileLabel();if(pd.open)pd.close();render();
+ // Resume exactly the stored quiz/review, not an unrelated shuffled replacement.
+ if(route?.quiz){
+  const q=StudioSession.recoverQuiz(route.quiz,state),items=q.questions.map(v=>resolveQuestion(v.skill,v.id));
+  if(items.every(Boolean)){quiz(items,{title:q.title,resume:q,onDone:()=>{activeQuiz=false;clearSessionPosition();render();persistRoute()}})}
+ }
+ if(route?.review){
+  const r=route.review,items=r.items.map(q=>{const w=studyWords().find(w=>w.id===q.id);return q.skill==='Wort'&&w?wordCard(w):(()=>{const v=resolveQuestion(q.skill,q.id);return v?cardFromQuestion(v):null})()});
+  if(items.every(Boolean))reviewDeck(items,r.title,{resume:r});
+ }
+ window.scrollTo(0,route?.scroll||0);persistRoute(route?.scroll||0);startSync();
 }
 async function rememberCurrent(){
  if(!sessionProfile)return;
- await StudioDevice.remember(sessionProfile.id,sessionProfile.password);rememberedId=sessionProfile.id;
+ await StudioDevice.remember(sessionProfile.id,sessionProfile.password);rememberedId=sessionProfile.id;navigator.storage?.persist?.().catch(()=>{});
 }
 async function unlockRemembered(p,password){
  await profileWrites;const x=await AtlasBackup.decrypt(p.envelope,password);
  if(!valid(x))throw Error('Ungültige Lerndaten.');
- openProfile(p,password,x);
+ await openProfile(p,password,x);
 }
 function profileMenu(){
  pc.replaceChildren();add(pc,el('h2','Lernprofile'),note('Your encrypted profiles are saved on this device. Connect the same private repository on your other devices to restore progress.'));
@@ -1021,9 +1179,9 @@ function profileMenu(){
    }catch(e){status.textContent='Gerätespeicher nicht verfügbar.'}
   });
   add(pc,trust,note('Nur auf deinem privaten, gesperrten Gerät verwenden.'),status,row(btn('Profil sperren',async()=>{
-   await profileWrites;if(profileError)return;
+   await profileWrites;await workspaceWrites;if(profileError)return;persistRoute();
    if(rememberedId){try{await StudioDevice.forget();rememberedId=null}catch(_){alert('Geräteanmeldung konnte nicht entfernt werden. Bitte Browser-Daten prüfen.');return}}
-   stopSync();activeQuiz=false;sessionProfile=null;state=blank();stop();page='Start';profileLabel();render();profileMenu()
+   stopSync();activeQuiz=false;clearSessionPosition();sessionProfile=null;workspace={drafts:{}};state=blank();stop();page='Start';profileLabel();render();profileMenu()
   },'primary'),btn('Schließen',()=>pd.close())));return;
  }
  profiles().forEach(p=>pc.append(row(btn(p.name,()=>unlockForm(p),'profile-option'),btn('Remove from this device',()=>removeLocalProfile(p)))));
@@ -1042,7 +1200,7 @@ function removeLocalProfile(p){
    const remembered=await StudioDevice.recall();if(remembered?.id===p.id)await StudioDevice.forget();
    localStorage.removeItem(PROFILE_PREFIX+p.id);
    localStorage.removeItem('deutsch-studio-sync-v1:'+p.id);
-   localStorage.removeItem('deutsch-studio-sync-meta-v1:'+p.id);
+   localStorage.removeItem('deutsch-studio-sync-meta-v1:'+p.id);StudioSession.clear(localStorage,p.id);
    pass.value='';profileMenu();
   }catch(e){status.textContent=e.message}
  }),btn('Zurück',profileMenu)),status);
@@ -1050,7 +1208,7 @@ function removeLocalProfile(p){
 let fieldCounter=0;
 function field(label,type){let input=el('input'),l=el('label',label);input.type=type;input.id='profile-field-'+(++fieldCounter);l.htmlFor=input.id;input.autocomplete=type==='password'?'current-password':'off';return [l,input]}
 function trustChoice(){
- let check=el('input');check.type='checkbox';let label=el('label',' Dieses private Gerät merken');label.prepend(check);return {check,label};
+ let check=el('input');check.type='checkbox';check.checked=true;let label=el('label',' Remember this private device (no repeated login)');label.prepend(check);return {check,label};
 }
 function unlockForm(p){
  pc.replaceChildren();let [l,pass]=field('Profilpasswort','password'),status=note(''),trust=trustChoice();
@@ -1098,7 +1256,7 @@ function accountForm(initialMode='register'){
     else if(ids.length===1)remoteId=ids[0];
     else if(ids.length>1)throw Error('Multiple profiles found. Enter the profile ID from your other device: '+ids.join(', '));
     else throw Error('No profile was found in that private repository. Choose Create account first.');
-   }else remoteId=crypto.randomUUID();
+   }else{const ids=await AtlasBackup.listProfiles(r,t);if(ids.length&&!confirm('This private repository already has a learning profile. Sign in / restore to reuse it. Create a separate new profile anyway?')){mode.value='recover';change();return}remoteId=crypto.randomUUID();}
    let remote;
    if(mode.value==='recover'&&recovery.value.trim()){
     let key=recovery.value.trim();
@@ -1113,18 +1271,29 @@ function accountForm(initialMode='register'){
    let x=remote.state||blank();if(!valid(x))throw Error('Invalid learning data.');
    n=String(x.profileName||n||remote.user?.login||'Learner').slice(0,100);
    if(mode.value==='register')x.profileName=n;
-   if(remote.state&&!confirm('Restore this backup on this device?'))return;
-   const localId=crypto.randomUUID();
+   if(remote.state&&!confirm('Sign in to this existing profile and combine any matching local history?'))return;
+   let localId=crypto.randomUUID();
+   if(mode.value==='recover'){
+    for(const p of profiles()){
+     try{
+      const raw=localStorage.getItem('deutsch-studio-sync-v1:'+p.id);if(!raw)continue;
+      const cfg=await AtlasBackup.decrypt(JSON.parse(raw),pw);
+      if(AtlasBackup.normalizeRepo(cfg.repo).toLowerCase()!==r.toLowerCase()||cfg.profileId!==remoteId)continue;
+      const old=await AtlasBackup.decrypt(p.envelope,pw);
+      if(valid(old)){x=StudioSync.mergeProgress(old,x);localId=p.id;break}
+     }catch(_){/* Different local profile/password: do not touch it. */}
+    }
+   }
    // Verify and establish private sync before accepting the local account.
    // The temporary sync object stores credentials encrypted under the new local ID.
    const recoveryKey=mode.value==='register'?Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join(''):null;
    const setup=StudioSync.create({id:localId,password:pw,getState:()=>x,valid,
     apply:async value=>{if(!valid(value))throw Error('Invalid backup.');x=value},onStatus:()=>{}});
    try{
-    await setup.connect(r,t,remote.state?'remote':null,remoteId,recoveryKey);
+    await setup.connect(r,t,remote.state?'merge':null,remoteId,recoveryKey);
     const envelope=await AtlasBackup.encrypt(x,pw),p={id:localId,name:n,envelope};
     localStorage.setItem(PROFILE_PREFIX+localId,JSON.stringify(p));
-    setup.close();openProfile(p,pw,x);
+    setup.close();await openProfile(p,pw,x);
     if(trust.check.checked){try{await rememberCurrent()}catch(_){alert('Remembering this device failed. Your profile is saved; unlock it with your password next time.')}}
     token.value=pass.value=recovery.value=repeat.value='';
     if(recoveryKey){
@@ -1134,7 +1303,7 @@ function accountForm(initialMode='register'){
      d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
     }
    }catch(e){
-    setup.close();localStorage.removeItem('deutsch-studio-sync-v1:'+localId);localStorage.removeItem('deutsch-studio-sync-meta-v1:'+localId);
+    setup.close();if(!profiles().some(p=>p.id===localId)){localStorage.removeItem('deutsch-studio-sync-v1:'+localId);localStorage.removeItem('deutsch-studio-sync-meta-v1:'+localId);}
     throw Error(e.message+' Registration was not completed locally. If a backup was created, use Sign in / recover.');
    }
   }catch(e){status.textContent=e.message}
@@ -1147,7 +1316,7 @@ function accountForm(initialMode='register'){
 function profileForm(){accountForm()}
 pb.onclick=()=>{profileMenu();pd.showModal()};
 pd.addEventListener('cancel',e=>{if(!sessionProfile)e.preventDefault()});
-window.flushStudioProfile=async()=>{await profileWrites;return !profileError};
+window.flushStudioProfile=async()=>{persistRoute();await profileWrites;await workspaceWrites;return !profileError&&!workspaceError};
 async function initializeProfiles(){
 
  syncLabel(syncStatus,false,false);profileLabel();
@@ -1156,10 +1325,10 @@ async function initializeProfiles(){
   const saved=await StudioDevice.recall(),p=list.find(x=>x.id===saved?.id);
   if(p){await unlockRemembered(p,saved.password);rememberedId=p.id;return}
  }catch(_){/* Fall back to the profile picker when device storage is unavailable. */}
- if(list.length){state=blank();profileMenu();pd.showModal();}
- else {accountForm();pd.showModal();}
+ if(list.length){state=blank();if(list.length===1)unlockForm(list[0]);else profileMenu();pd.showModal();}
+ else {accountForm('recover');pd.showModal();}
  render();
 }
 $('ai-indicator').onclick=()=>go('KI Tutor');
-initializeProfiles();
+refreshModelCache();initializeProfiles();
 })();
