@@ -16,7 +16,7 @@
     b.disabled=true;
     try{
      if(window.flushStudioProfile&&!(await window.flushStudioProfile()))throw Error('Local progress has not been saved.');
-     // A fresh URL avoids a cached legacy navigation and retains this origin's
+     // A fresh URL avoids a cached old navigation and retains this origin's
      // private profiles, encrypted credentials, and separately cached AI model.
      const nextURL=new URL('./',base);nextURL.searchParams.set('refresh',Date.now());
      location.replace(nextURL.href);
@@ -30,8 +30,8 @@
  async function check(){
   if(checking||!navigator.onLine)return;checking=true;
   try{
-   // A changing query prevents even legacy workers or HTTP caches from
-   // returning an obsolete release descriptor.
+   // A changing query prevents even previously installed workers or HTTP caches from
+   // returning an obsolete deployment descriptor.
    const url=new URL('./deployment.json',base);url.searchParams.set('ts',Date.now());
    const r=await fetch(url,{cache:'no-store'});if(r.ok){const x=await r.json();if(/^[a-f0-9]{64}$/.test(x.fingerprint)&&x.fingerprint!==fingerprint)notify(x.fingerprint)}
   }catch(_){/* Offline mode keeps using the fully cached release. */}

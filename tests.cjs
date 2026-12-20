@@ -180,7 +180,7 @@ test('full dictionary supports sense search and stable private deck entries',()=
 });
 test('shell uses content-addressed assets and no numbered release page',()=>{
  const html=fs.readFileSync(__dirname+'/index.html','utf8'),sw=fs.readFileSync(__dirname+'/sw.js','utf8');const fp=JSON.parse(fs.readFileSync(__dirname+'/deployment.json','utf8')).fingerprint;
- const crypto=require('node:crypto');assert.match(fp,/^[a-f0-9]{64}$/);assert.ok(html.includes(fp)&&sw.includes(fp));assert.ok(!fs.existsSync(__dirname+'/release-18.html'));
+ const crypto=require('node:crypto');assert.match(fp,/^[a-f0-9]{64}$/);assert.ok(html.includes(fp)&&sw.includes(fp));assert.ok(!fs.readdirSync(__dirname).some(f=>/^release-\d+\.html$/.test(f)));
  for(const m of html.matchAll(/(?:src|href)="(\.\/[^"?]+\.(?:js|css))\?asset=([a-f0-9]+)"/g))assert.equal(m[2],crypto.createHash('sha256').update(fs.readFileSync(__dirname+'/'+m[1])).digest('hex').slice(0,20));
  assert.ok(!/(?:src|href)="\.\/[^"?]+\.(?:js|css)"/.test(html));assert.match(sw,/cache:'reload'/);assert.match(fs.readFileSync(__dirname+'/app.js','utf8'),/Password \(at least 6 characters\)/);
 });
