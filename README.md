@@ -8,13 +8,17 @@ Open the GitHub Pages site in Chrome on Android. Tap **App installieren** or use
 
 ## Profiles and privacy
 
-Tap **Profil** to create a password-protected local profile. Use at least 12 characters. Existing guest progress can be migrated during creation. Profile data is encrypted with AES-GCM using a key derived from the password with PBKDF2-SHA-256 (600,000 iterations). The profile name is stored in clear text. Guest mode uses unencrypted browser storage. Lock the profile when leaving the device. Passwords cannot be recovered.
+Tap **Profil** to create or unlock a persistent local profile. Passwords require at least 6 characters. Longer, unique passwords are strongly recommended because short passwords can be guessed offline. Profiles use AES-GCM with PBKDF2-SHA-256 (600,000 iterations). The profile name is stored in clear text. Guest mode uses unencrypted browser storage.
 
-## GitHub backups
+Optionally select **Dieses private Gerät merken** on creation or unlock. A non-exportable browser key wraps the profile password locally in IndexedDB. Anyone with access to that browser profile can then open the learning profile. Use **Profil sperren** to forget the device and lock the profile. Browser storage can be evicted, so maintain a backup. Passwords cannot be recovered.
 
-In **Fortschritt**, choose a separate **private** GitHub repository with an initial commit. Create a fine-grained personal access token limited to that repository with Contents read/write permission. Enter the repository, token and a backup password. Each authenticated GitHub account writes to `users/<GitHub numeric ID>/progress.enc.json`. GitHub stores versions in commit history. The token and password are not persisted by the app. Restore using the same account, repository and backup password. The legacy restore button reads the earlier `backups/progress.enc.json` location.
+## GitHub sync and backups
 
-Repository access is repository-wide. Folder names do not enforce access control. Use distinct passwords and separate private repositories for users who must not have access to one another's files. Never commit unencrypted progress to this public application repository. GitHub backup is manual and requires internet. Browser export is plaintext and should be stored securely.
+Create a separate **private** GitHub repository with an initial commit. Create a fine-grained personal access token limited to that repository with Contents read/write permission. In the installed app unlock a profile, tap **Sync einrichten**, and enter the repository and token. The token is stored locally encrypted with the profile password. Each local learning profile gets its own profile UUID, even when several profiles use the same GitHub account. On another device, create or unlock a profile using the same password, connect the same repository with a token for the same GitHub account, and enter the existing profile UUID shown in **Sync aktiv**. Confirm restoring the existing backup when prompted. Keep the proposed UUID for a new profile.
+
+While the app is open, unlocked and online, changes sync automatically after a short delay. It checks for remote changes periodically and when the app returns to the foreground. Offline changes remain local until a later sync. Browsers can suspend background work, so reopen the app and check its sync status after offline use. Conflicting edits require an explicit choice. Older account-wide syncs can be copied into a profile folder using **In eigenen Profilordner umstellen**. The old file remains intact. The app writes encrypted progress to `users/<GitHub numeric ID>/profiles/<profile UUID>/progress.enc.json`. Git history retains previous versions.
+
+Repository access is repository-wide. Folder names do not enforce access control. Use separate private repositories for users who must not access one another's files. Never commit unencrypted progress to the public app repository. Manual backup and restore remain available in **Fortschritt**. Browser export is plaintext and should be stored securely.
 
 ## Cost and AI
 
@@ -32,4 +36,4 @@ Serve the repository over HTTPS or localhost. Run `node --test tests.cjs` to che
 
 Open **Grammatik** to browse lessons and tables by level. Enable **Alle Niveaus anzeigen** to search across levels. Open a card for its explanation, examples, table practice or flashcards. Tables include articles, pronouns, adjective endings, possessives, case government and representative verb paradigms. Grammar coverage is broad and curated, with further examples and exceptions still possible.
 
-On iPhone, open the Pages URL in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Create or unlock a profile from **Profil** in the installed app. Profiles and progress are stored on that device. Use encrypted GitHub backup and restore to move progress between devices. The app does not automatically sync profiles.
+On iPhone, open the Pages URL in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Create or unlock a profile from **Profil** in the installed app. Profiles and progress are stored on that device. Configure **Sync einrichten** on each device to synchronize progress with the same private repository and GitHub account.
