@@ -10,7 +10,7 @@ Open the GitHub Pages site in Chrome on Android. Tap **App installieren** or use
 
 Tap **Profil** to create or unlock a persistent local profile. Passwords require at least 6 characters. Longer, unique passwords are strongly recommended because short passwords can be guessed offline. Profiles use AES-GCM with PBKDF2-SHA-256 (600,000 iterations). The profile name is stored in clear text. Guest mode uses unencrypted browser storage.
 
-Optionally select **Dieses private Gerät merken** on creation or unlock. A non-exportable browser key wraps the profile password locally in IndexedDB. Anyone with access to that browser profile can then open the learning profile. Use **Profil sperren** to forget the device and lock the profile. Browser storage can be evicted, so maintain a backup. Passwords cannot be recovered.
+Existing profiles are retained on update. Optionally select **Dieses private Gerät merken** on creation or unlock. A non-exportable browser key wraps the profile password locally in IndexedDB. Anyone with access to that browser profile can then open the learning profile. Use **Profil sperren** to forget the device and lock the profile. Browser storage can be evicted, so maintain a backup. Passwords cannot be recovered.
 
 ## GitHub sync and backups
 
@@ -18,7 +18,7 @@ Create a separate **private** GitHub repository with an initial commit. Create a
 
 While the app is open, unlocked and online, changes sync automatically after a short delay. It checks for remote changes periodically and when the app returns to the foreground. Offline changes remain local until a later sync. Browsers can suspend background work, so reopen the app and check its sync status after offline use. Conflicting edits require an explicit choice. Older account-wide syncs can be copied into a profile folder using **In eigenen Profilordner umstellen**. The old file remains intact. The app writes encrypted progress to `users/<GitHub numeric ID>/profiles/<profile UUID>/progress.enc.json`. Git history retains previous versions.
 
-Repository access is repository-wide. Folder names do not enforce access control. Use separate private repositories for users who must not access one another's files. Never commit unencrypted progress to the public app repository. Manual backup and restore remain available in **Fortschritt**. Browser export is plaintext and should be stored securely.
+Repository access is repository-wide. Folder names do not enforce access control. Use separate private repositories for users who must not access one another's files. Never commit unencrypted progress to the public app repository. Manual backup and restore remain available in **Fortschritt**. Use **Verschlüsselt exportieren** for encrypted file backups. Import accepts encrypted backups and older plaintext exports.
 
 ## Cost and AI
 
@@ -37,3 +37,7 @@ Serve the repository over HTTPS or localhost. Run `node --test tests.cjs` to che
 Open **Grammatik** to browse lessons and tables by level. Enable **Alle Niveaus anzeigen** to search across levels. Open a card for its explanation, examples, table practice or flashcards. Tables include articles, pronouns, adjective endings, possessives, case government and representative verb paradigms. Grammar coverage is broad and curated, with further examples and exceptions still possible.
 
 On iPhone, open the Pages URL in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, and tap Add. Create or unlock a profile from **Profil** in the installed app. Profiles and progress are stored on that device. Configure **Sync einrichten** on each device to synchronize progress with the same private repository and GitHub account.
+
+## Privacy boundary
+
+GitHub Pages is static hosting. It cannot authenticate learning users to a builder-only database. GitHub sync requires a token with repository-wide access, so it is unsuitable for sharing one builder-owned repository with untrusted users. For builder-only cloud storage and automatic user sync, a separately hosted authenticated backend is required. Until then use local profiles and encrypted file exports for a small trusted group.
