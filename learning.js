@@ -15,7 +15,7 @@ function caseExercise(word,forms,number,index){
 }
 function dayKey(date){return date.getFullYear()+'-'+(date.getMonth()+1)+'-'+date.getDate()}
 function dailySummary(events,now=new Date()){
- const today=dayKey(now),counts={Wort:0,Wortformen:0,Grammatik:0,Lesen:0,Hören:0};
+ const today=dayKey(now),counts={Wort:0,Wortformen:0,Grammatik:0,Lesen:0,Schreiben:0,Hören:0};
  for(const e of events||[])if(dayKey(new Date(e.at))===today&&Object.hasOwn(counts,e.skill))counts[e.skill]++;
  return counts;
 }
@@ -60,6 +60,11 @@ function themeWords(theme,words){
  const index=new Map(words.map(w=>[w.de,w]));
  return theme.words.map(w=>index.get(w)).filter(Boolean);
 }
-const api={caseExercise,dailySummary,streak,writingChecks,themes,themeWords};
+function matchesCategory(word,category){
+ if(['der','die','das'].includes(category))return word.type==='n'&&word.article===category;
+ const known=['n','vblex','adj','adv','pr','pron','det','conj'];
+ return category==='other'?!known.includes(word.type):word.type===category;
+}
+const api={matchesCategory,caseExercise,dailySummary,streak,writingChecks,themes,themeWords};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioLearning=api;
 })(globalThis);

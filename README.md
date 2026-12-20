@@ -4,6 +4,15 @@ A mobile-first GitHub Pages German learning app for Android, iPhone and desktop.
 The app and learning data are public. Personal progress is encrypted locally and
 in each user's separate private GitHub repository.
 
+## Release v18 — reliable installed-app updates
+
+If an older installed app still displays a 12-character password requirement,
+open **https://massimu.github.io/German-lab/release-18.html** while online.
+The account screen must display `Deutsch Studio · v18` and `Password (at least 6 characters)`.
+The release-qualified app assets avoid older service-worker cache entries, and
+reopening the current installation uses the updated worker. Do not clear site
+data: doing so can remove unsynced learning progress and downloaded AI files.
+
 ## Getting started
 
 1. Open https://massimu.github.io/German-lab/ online. Install via Chrome's
@@ -25,6 +34,12 @@ their own private repository. Do not share tokens or recovery keys. A GitHub
 Pages app cannot enforce private access within a shared repository.
 
 ## Learning content
+
+- Vocabulary filters by grammatical part of speech, noun gender and curated
+  vocabulary theme. CEFR bands remain frequency-based approximations.
+- Original exercise workbook: 36 tracked exercises across A1–C2 with
+  grammar, reading, writing and listening tasks and example answers.
+- Independent reading practice and retryable workbook mistakes.
 
 - 7,200 frequency-banded study entries plus starter vocabulary. The A1–C2
   frequency bands are approximate and are not official CEFR word lists.

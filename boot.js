@@ -1,36 +1,61 @@
-/* Load the local learning database and keep installed copies up to date. */
+/* Load one consistent application release and safely update installed copies. */
 (async()=>{
- const body=document.getElementById('st-body');
- if('serviceWorker' in navigator&&location.protocol==='https:'){
-  let controlled=!!navigator.serviceWorker.controller,notice=null;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   if(!controlled){controlled=true;return}
-   if(notice)return;
-   notice=document.createElement('button');notice.type='button';notice.className='update-notice';
-   notice.textContent='Update bereit · Neu laden';
-   notice.onclick=async()=>{
-    notice.disabled=true;
+ const body=document.getElementById('st-body'),version=StudioRelease.version;
+ let registration,available=null,checking=false;
+ const base=new URL('./',document.baseURI);
+ function notify(next){
+  available=next;
+  // Dialogs are in the browser's top layer. Put a second notice INSIDE the
+  // active dialog, so a locked profile or registration never hides the update.
+  const target=document.querySelector('dialog[open]');
+  const button=(container,cls)=>{
+   if(!container||container.querySelector('[data-studio-update]'))return;
+   const b=document.createElement('button');b.type='button';b.dataset.studioUpdate='1';b.className=cls;
+   b.textContent='Update available · '+available+' — reload safely';
+   b.onclick=async()=>{
+    b.disabled=true;
     try{
-     if(window.flushStudioProfile&&!(await window.flushStudioProfile()))throw Error();
-     location.reload();
-    }catch(_){notice.disabled=false;notice.textContent='Speichern prüfen und erneut laden'}
+     if(window.flushStudioProfile&&!(await window.flushStudioProfile()))throw Error('Local progress has not been saved.');
+     // A fresh URL avoids a cached legacy navigation and retains this origin's
+     // private profiles, encrypted credentials, and separately cached AI model.
+     const nextURL=new URL('./',base);nextURL.searchParams.set('release',available);nextURL.searchParams.set('refresh',Date.now());
+     location.replace(nextURL.href);
+    }catch(e){b.disabled=false;b.textContent='Save progress, then retry update';}
    };
-   document.body.append(notice);
-  });
-  navigator.serviceWorker.register('./sw.js').then(reg=>{
-   const check=()=>{if(navigator.onLine)reg.update().catch(()=>{})};
-   addEventListener('online',check);
-   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
-   setInterval(check,3600000);
-  }).catch(()=>{});
+   container.prepend(b);
+  };
+  button(document.getElementById('studio'),'update-banner');
+  button(target,'update-banner');
+ }
+ async function check(){
+  if(checking||!navigator.onLine)return;checking=true;
+  try{
+   // A changing query prevents even legacy workers or HTTP caches from
+   // returning an obsolete release descriptor.
+   const url=new URL('./release.json',base);url.searchParams.set('ts',Date.now());
+   const r=await fetch(url,{cache:'no-store'});if(r.ok){const x=await r.json();if(/^v[0-9]+$/.test(x.version)&&Number(x.version.slice(1))>Number(version.slice(1)))notify(x.version)}
+  }catch(_){/* Offline mode keeps using the fully cached release. */}
+  finally{checking=false}
+  registration?.update().catch(()=>{});
+ }
+ if('serviceWorker' in navigator&&isSecureContext){
+  navigator.serviceWorker.addEventListener('controllerchange',()=>check());
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{registration=reg;check()}).catch(()=>{});
+  addEventListener('online',check);addEventListener('focus',check);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+  setInterval(check,300000);
+  // When the user opens a dialog after an update has been detected, it should
+  // still be possible to see and use the update action.
+  new MutationObserver(()=>{if(available)notify(available)}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
  }
  try{
-  const res=await fetch('./data/studio.json');if(!res.ok)throw Error('HTTP '+res.status);
+  const res=await fetch(StudioRelease.asset('./data/studio.json'));if(!res.ok)throw Error('HTTP '+res.status);
   const data=await res.json();
-  if(!Array.isArray(data.levels)||!data.vocab||!Array.isArray(data.grammar)||!Array.isArray(data.reading)||!Array.isArray(data.starter))throw Error('Ungültige Lerndaten');
+  if(!Array.isArray(data.levels)||!data.vocab||!Array.isArray(data.grammar)||!Array.isArray(data.reading)||!Array.isArray(data.starter))throw Error('Invalid learning data');
   window.STUDIO_DATA=data;
-  const script=document.createElement('script');script.src='./app.js';
-  script.onerror=()=>{body.textContent='Die Anwendung konnte nicht geladen werden. Bitte neu laden.'};
+  const script=document.createElement('script');script.src=StudioRelease.asset('./app.js');
+  script.onerror=()=>{body.textContent='The app could not load. Reopen the current release online.'};
   document.body.append(script);
- }catch(e){body.textContent='Lerndaten konnten nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.';}
+ }catch(e){body.textContent='Learning data could not be loaded. Check your connection and reopen the app.';}
+ check();
 })();

@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Deutsch Studio",
   "short_name": "Deutsch Studio",
-  "start_url": "./",
+  "start_url": "./?release=v18",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4f3fa",

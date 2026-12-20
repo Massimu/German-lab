@@ -178,3 +178,25 @@ test('full dictionary supports sense search and stable private deck entries',()=
  assert.ok(!d.validWord({...w,id:'dict:tampered'}));
  assert.equal(d.search(index,'').length,0);
 });
+test('current shell uses only release-qualified JavaScript and CSS; update link has the same shell',()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8'),sw=fs.readFileSync(__dirname+'/sw.js','utf8');
+ const release=JSON.parse(fs.readFileSync(__dirname+'/release.json','utf8'));
+ assert.equal(release.version,'v18');assert.equal(release.minimumPasswordLength,6);assert.equal(release.privateRepoRequired,true);
+ assert.equal(html,fs.readFileSync(__dirname+'/'+release.entry,'utf8'));
+ for(const match of html.matchAll(/(?:src|href)="(\.\/[^"?]+\.(?:js|css))\?release=(v\d+)"/g))assert.equal(match[2],release.version);
+ assert.ok(!/(?:src|href)="\.\/[^"?]+\.(?:js|css)"/.test(html));
+ assert.match(sw,/cache:'reload'/);assert.match(sw,/const VERSION='v18'/);
+ assert.match(fs.readFileSync(__dirname+'/app.js','utf8'),/Password \(at least 6 characters\)/);
+});
+test('private repository URL normalization accepts path and full GitHub URL only',()=>{
+ assert.equal(backup.normalizeRepo('https://github.com/me/my-private.git'),'me/my-private');
+ assert.equal(backup.normalizeRepo('me/my-private'),'me/my-private');
+ for(const s of ['https://evil.example/me/repo','https://github.com/me/repo/issues','me/..','me/repo?x=1'])assert.throws(()=>backup.normalizeRepo(s));
+});
+test('original workbook covers six levels with stable tracked questions and valid reading choices',()=>{
+ const w=require('./workbook.js');assert.equal(w.units.length,6);let seen=new Set();
+ for(const u of w.units){assert.equal(u.questions.length,6);for(const q of u.questions){assert.ok(!seen.has(q.id)&&q.answer&&q.hint);seen.add(q.id);assert.equal(w.find(q.id),q);if(q.choices)assert.ok(q.choices.includes(q.answer));if(q.audio)assert.equal(q.audio,q.answer)}}
+});
+test('category filters distinguish grammatical word types and noun genders',()=>{
+ const {matchesCategory}=require('./learning.js');assert.ok(matchesCategory({type:'n',article:'der'},'der'));assert.ok(!matchesCategory({type:'n',article:'das'},'der'));assert.ok(matchesCategory({type:'vblex'},'vblex'));assert.ok(matchesCategory({type:'num'},'other'));
+});

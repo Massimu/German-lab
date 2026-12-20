@@ -35,6 +35,12 @@
    throw Error('GitHub-Fehler '+res.status+'. Token und Rechte prüfen.')}
   return res.json();
  }
+ function normalizeRepo(repo){
+  repo=String(repo||'').trim();
+  if(/^https:\/\/github\.com\//i.test(repo))repo=repo.replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'').replace(/\.git$/i,'');
+  if(!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo)||repo.includes('..'))throw Error('Enter a GitHub repository as owner/name or its https://github.com/owner/name URL.');
+  return repo;
+ }
  async function repoInfo(repo,token){
   if(!/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo)||repo.includes('..'))throw Error('Repository als Besitzer/Name eingeben.');
   if(!token)throw Error('GitHub-Token eingeben.');
@@ -59,6 +65,7 @@
   return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true});
  }
  async function push(repo,token,password,state,profileId){
+  repo=normalizeRepo(repo);
   const info=await repoInfo(repo,token),user=await userInfo(token),file=userFile(user.id,profileId);
   const old=await existing(repo,token,info.default_branch,file);
   const envelope=await encrypt(state,password);
@@ -69,6 +76,7 @@
   return user;
  }
  async function readBackup(repo,token,password,legacy=false,profileId){
+  repo=normalizeRepo(repo);
   const info=await repoInfo(repo,token),user=await userInfo(token);
   const file=legacy?'/contents/backups/progress.enc.json':userFile(user.id,profileId);
   const f=await existing(repo,token,info.default_branch,file);
@@ -82,6 +90,7 @@
  const pullLegacy=(repo,token,password)=>readBackup(repo,token,password,true);
  // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
  async function syncRead(repo,token,password,profileId,recovery=false){
+  repo=normalizeRepo(repo);
   const info=await repoInfo(repo,token),user=await userInfo(token);
   const f=await existing(repo,token,info.default_branch,userFile(user.id,profileId));
   if(!f)return {user,sha:null,state:null};
@@ -97,6 +106,7 @@
   return {user,sha:f.sha,state,recoveryKey};
  }
  async function syncWrite(repo,token,password,state,expectedSha,profileId,recoveryKey){
+  repo=normalizeRepo(repo);
   const info=await repoInfo(repo,token),user=await userInfo(token);
   const envelope=await encrypt(state,password);
   if(recoveryKey){
@@ -110,11 +120,12 @@
   return {user,sha:result.content.sha};
  }
  async function listProfiles(repo,token){
+  repo=normalizeRepo(repo);
   await repoInfo(repo,token);const user=await userInfo(token);
   const items=await request('/repos/'+repo+'/contents/users/'+user.id+'/profiles',token,{allowMissing:true});
   if(items&&!Array.isArray(items))throw Error('Invalid profile directory.');
   return (items||[]).filter(x=>x.type==='dir'&&validProfileId(x.name)).map(x=>x.name);
  }
- const api={listProfiles,encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite,validProfileId};
+ const api={normalizeRepo,listProfiles,encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite,validProfileId};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

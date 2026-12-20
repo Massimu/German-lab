@@ -109,7 +109,7 @@ function create({id,password,getState,valid,apply,onStatus}){
  }
  function disconnect(){clearTimeout(timer);localStorage.removeItem(CONFIG+id);localStorage.removeItem(META+id);config=null;set('Nicht eingerichtet')}
  function close(){active=false;clearTimeout(timer);clearInterval(interval);config=null}
- return {start,schedule,run,inspect,connect,migrate,enableRecovery,get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
+ return {start,schedule,run,inspect,connect,migrate,enableRecovery,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
 }
 const api={create,decision,digest};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioSync=api;

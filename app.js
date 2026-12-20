@@ -54,7 +54,7 @@ const words=[...starters,...DATA.levels.flatMap(l=>DATA.vocab[l].map(([id,de,en,
 const wordName=w=>(w.article?w.article+' ':'')+w.de;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let page='Start',worker=null,workerURL='',aiState='idle',busy=false,aiStatus='',aiError='',lastAnswer='',lastInput='',chat=[],task='Korrigieren',model='small',device='wasm',timer=null;
-const pages=['Start','Wörter','Grammatik','Wissen','Training','KI Tutor','Fehler','Fortschritt','Quellen'];
+const pages=['Start','Wörter','Grammatik','Wissen','Training','Workbook','KI Tutor','Fehler','Fortschritt','Quellen'];
 function event(skill,id,ok,expected=''){
  state.events.push({skill,id,ok,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
  let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];save();
@@ -63,7 +63,7 @@ function go(p){page=p;render();window.scrollTo(0,0)}
 function levelSelect(){let s=el('select');s.setAttribute('aria-label','Sprachniveau');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;save();render()};return s}
 function render(){
  nav.replaceChildren();pages.forEach(p=>{let b=btn(p,()=>go(p),p===page?'selected':'');if(p===page)b.setAttribute('aria-current','page');nav.append(b)});
- body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
+ body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
 }
 function studyWords(){return [...words,...Object.values(state.customWords||{})]}
 function levelWords(){return words.filter(w=>w.level===state.level)}
@@ -116,13 +116,17 @@ function homeSyncStatus(){
  let n=note(sessionProfile?syncStatus:'Melde dich mit einem Profil an, um Fortschritt zu sichern.');n.id='home-sync-status';return n;
 }
 function vocab(){
- let search=el('input');search.placeholder='Deutsch oder Englisch suchen';search.type='search';let list=el('div','','st-list word-grid'),count=note(''),only=false,limit=60,translations=false;
+ let search=el('input');search.placeholder='Search German or English';search.type='search';let list=el('div','','st-list word-grid'),count=note(''),only=false,limit=60,translations=false;
+ let category=el('select');category.setAttribute('aria-label','Word category');
+ [['','All parts of speech'],['der','Masculine nouns · der'],['die','Feminine nouns · die'],['das','Neuter nouns · das'],['n','All nouns'],['vblex','Verbs'],['adj','Adjectives'],['adv','Adverbs'],['pr','Prepositions'],['pron','Pronouns'],['det','Determiners'],['conj','Conjunctions'],['other','Other words']].forEach(([v,t])=>{let o=el('option',t);o.value=v;category.append(o)});
+ let theme=el('select');theme.setAttribute('aria-label','Vocabulary theme');[['','All themes'],...StudioLearning.themes.map(t=>[t.id,t.title])].forEach(([v,t])=>{let o=el('option',t);o.value=v;theme.append(o)});
+ category.onchange=theme.onchange=()=>{limit=60;draw()};
  let filter=btn('★ Gemerkte',()=>{only=!only;filter.textContent=only?'Alle Wörter':'★ Gemerkte';limit=60;draw()});
  let trans=btn('Englisch anzeigen',()=>{translations=!translations;trans.textContent=translations?'Englisch ausblenden':'Englisch anzeigen';draw()});
  let more=btn('Mehr anzeigen',()=>{limit+=60;draw()});
  function draw(){
-  let q=norm(search.value),a=levelWords().filter(w=>(!only||state.saved[w.id])&&(!q||norm(wordName(w)+' '+w.en).includes(q)));
-  count.textContent=a.length+' Treffer';list.replaceChildren();
+  let q=norm(search.value),selectedTheme=StudioLearning.themes.find(t=>t.id===theme.value),a=levelWords().filter(w=>(!only||state.saved[w.id])&&(!q||norm(wordName(w)+' '+w.en).includes(q))&&(!category.value||StudioLearning.matchesCategory(w,category.value))&&(!selectedTheme||selectedTheme.words.includes(w.de)));
+  count.textContent=a.length+' results';list.replaceChildren();
   a.slice(0,limit).forEach(w=>{
    let star=btn(state.saved[w.id]?'★':'☆',e=>{e.stopPropagation();if(state.saved[w.id])delete state.saved[w.id];else state.saved[w.id]=true;save();draw()});
    star.setAttribute('aria-label','Wort merken');let open=btn(wordName(w),()=>wordDetail(w),'word-open');
@@ -134,7 +138,7 @@ function vocab(){
   more.hidden=a.length<=limit;
  }
  search.oninput=()=>{limit=60;draw()};
- add(body,el('h1','Wörterbuch'),note('Tippe auf ein Wort für Formen, Beispiele und Übungen.'),row(levelSelect(),filter,trans,btn('Artikel & Fälle',articleReference)),
+ add(body,el('h1','Wörterbuch'),note('Choose a study band, grammatical category or curated topic. A1–C2 bands are frequency-based estimates, not official CEFR word lists.'),row(levelSelect(),category,theme),row(filter,trans,btn('Artikel & Fälle',articleReference)),
   row(btn('Full dictionary',dictionaryDialog,'primary'),btn('Personal word deck',personalDeck)),search,count,list,more);draw();
 }
 let dictionaryPromise=null;
@@ -169,7 +173,7 @@ function dictionaryDialog(){
   });
  }
  let timer;input.oninput=()=>{clearTimeout(timer);timer=setTimeout(draw,150)};
- dictionaryPromise||=fetch('./sources/apertium-eng-deu.eng-deu.dix').then(r=>{if(!r.ok)throw Error('Dictionary unavailable');return r.text()}).then(StudioDictionary.parseSource).then(StudioDictionary.index).catch(e=>{dictionaryPromise=null;throw e});
+ dictionaryPromise||=fetch(StudioRelease.asset('./sources/apertium-eng-deu.eng-deu.dix')).then(r=>{if(!r.ok)throw Error('Dictionary unavailable');return r.text()}).then(StudioDictionary.parseSource).then(StudioDictionary.index).catch(e=>{dictionaryPromise=null;throw e});
  dictionaryPromise.then(x=>{index=x;input.disabled=false;draw()}).catch(()=>{status.textContent='Dictionary unavailable. Reopen to retry.'});
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
@@ -371,10 +375,15 @@ function questions(){
 function practice(){
  add(body,el('h1','Training'),row(levelSelect(),btn('Alle fälligen Karten',dueReview,'primary'),btn('Grammatik-Karten',()=>reviewDeck(grammarCards(),'Grammatik')),btn('Wortkarten',flash),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(studyWords().filter(w=>state.saved[w.id])))),
  card(el('h2','Contextual case practice'),note('Choose der, die, das, den, dem or des in complete sentences using available noun forms.'),btn('Practice articles in context',caseSession,'primary')),
+ card(el('h2','Original exercise workbook'),note('Structured original exercises across A1–C2, with explanations and progress tracking.'),btn('Open workbook',()=>go('Workbook'),'primary')),
+ card(el('h2','Reading practice'),note('Read a text at your selected level and answer comprehension questions.'),btn('Start reading',()=>quiz(shuffle(DATA.reading.filter(r=>r.level===state.level)).map(r=>({skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}))), 'primary')),
  card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
- card(el('h2','Schreiben'),note('Übersetze englische Wörter ins Deutsche.'),btn('Schreibtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(questionWord)),'primary')),
+ card(el('h2','Writing'),note('Translate English words into German.'),btn('Writing practice',()=>quiz(shuffle(levelWords()).slice(0,10).map(w=>({...questionWord(w),skill:'Schreiben'}))),'primary')),
  card(el('h2','Hören'),note('Höre deutsche Wörter und schreibe sie auf. Benötigt eine lokale deutsche Stimme.'),btn('Hörtraining',()=>quiz(shuffle(levelWords()).slice(0,10).map(w=>({skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}))),'primary')),
  card(el('h2','Schreiben mit KI'),note('Freie Texte und Erklärungen mit dem lokalen Modell prüfen.'),btn('Zum KI Tutor',()=>{task='Korrigieren';go('KI Tutor')})));
+}
+function workbook(){
+ add(body,el('h1','Exercise workbook'),note('Original A1–C2 exercises for grammar, writing, listening and reading. Completed questions contribute to your private progress. Writing translations use example answers, not exhaustive evaluation.'),...StudioWorkbook.units.map(u=>{const done=u.questions.filter(q=>state.events.some(e=>e.id===q.id&&e.ok)).length;const p=el('progress');p.max=u.questions.length;p.value=done;return add(el('div','','card workbook-card'),el('strong',u.level+' · '+u.title),el('span',done+' / '+u.questions.length+' completed','workbook-count'),p,row(btn('Start unit',()=>quiz(u.questions),'primary'),btn('Review mistakes',()=>{let qs=u.questions.filter(q=>state.mistakes[q.skill+'|'+q.id]);if(qs.length)quiz(qs);else alert('No unresolved mistakes in this unit.')})))}));
 }
 function quiz(qs){
  let i=0,score=0;
@@ -401,16 +410,18 @@ function mistakes(){
  if(!list.length)body.append(note('Noch keine offenen Fehler.'));
  list.forEach(m=>{
   let w=studyWords().find(w=>w.id===m.id),g=DATA.grammar.find(g=>g.level+':'+g.title===m.id),r=DATA.reading.find(r=>r.id===m.id);
-  let q=w?(m.skill==='Hören'?{skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:questionWord(w)):g?{skill:'Grammatik',id:m.id,prompt:g.gap,answer:g.answer,hint:g.rule}:r?{skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}:null;
+  let q=w?(m.skill==='Hören'?{skill:'Hören',id:w.id,prompt:'Höre das Wort und schreibe es auf.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:{...questionWord(w),skill:m.skill}):g?{skill:'Grammatik',id:m.id,prompt:g.gap,answer:g.answer,hint:g.rule}:r?{skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}:null;
+  if(!q)q=StudioWorkbook.find(m.id);
   if(!q&&m.skill==='Wortformen'){
    let parts=m.id.split('|'),w=studyWords().find(x=>x.id===decodeURIComponent(parts[1]||''));q=w?formQuestions(w).find(x=>x.id===m.id):null;
+   if(w&&!q){const f=LexiconStudio.nounForms(w);q=StudioLearning.caseExercise(w,f,parts[2],Number(parts[3]))}
   }
   if(!q&&m.skill==='Grammatik'&&window.GrammarStudio){let g=GrammarStudio.chapters.find(x=>x.id===m.id);q=g?{skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}:GrammarStudio.tableQuestion(m.id);}
   body.append(card(el('strong',m.skill),note(m.expected),q?btn('Wiederholen',()=>quiz([q]),'primary'):null));
  });
 }
 function progress(){
- let skills=['Wort','Wortformen','Grammatik','Lesen','Hören'];
+ let skills=['Wort','Wortformen','Grammatik','Lesen','Schreiben','Hören'];
  add(body,el('h1','Fortschritt'),btn('GitHub-Sync verwalten',syncPanel),note(sessionProfile?'Verschlüsselt im lokalen Profil gespeichert.':'Im Gastmodus unverschlüsselt in diesem Browser gespeichert.'));
  const days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('de-DE',{weekday:'short'}),count:state.events.filter(e=>new Date(e.at).toDateString()===d.toDateString()).length}});
  let max=Math.max(1,...days.map(d=>d.count));
@@ -433,33 +444,7 @@ function progress(){
    download(await AtlasBackup.encrypt(state,password),'deutsch-studio-backup.enc.json');
   }catch(e){alert(e.message)}
  }),btn('Importieren',()=>file.click()),file)));
- const repo=el('input');repo.type='text';repo.placeholder='Besitzer/privates-backup-repo';repo.autocomplete='off';
- const token=el('input');token.type='password';token.autocomplete='off';token.placeholder='Fine-grained GitHub Token';
- const pass=el('input');pass.type='password';pass.autocomplete='off';pass.placeholder='Mindestens 6 Zeichen';
- const repeat=el('input');repeat.type='password';repeat.autocomplete='off';repeat.placeholder='Passwort wiederholen (für Upload)';
- const status=note('Nur private Repositories sind erlaubt. Token und Passwort werden nicht gespeichert.');
- status.setAttribute('role','status');
- const legacy=btn('Altes Backup laden',()=>run('legacy'));
- const send=btn('Verschlüsselt sichern',()=>run(false),'primary'),receive=btn('Backup wiederherstellen',()=>run(true));
- async function run(pull){
-  if(!repo.value.trim()||!token.value||!pass.value){status.textContent='Bitte Repository, Token und Passwort eingeben.';return}
-  if(!pull&&pass.value!==repeat.value){status.textContent='Passwörter stimmen nicht überein.';return}
-  if(!window.AtlasBackup){status.textContent='Backup-Modul nicht geladen.';return}
-  send.disabled=receive.disabled=legacy.disabled=true;status.textContent='Bitte warten …';
-  try{
-   if(pull){
-    const data=await (pull==='legacy'?AtlasBackup.pullLegacy(repo.value.trim(),token.value,pass.value):AtlasBackup.pull(repo.value.trim(),token.value,pass.value,cloud?.profileId||sessionProfile?.id));
-    if(!valid(data))throw Error('Ungültige Lerndaten im Backup.');
-    if(confirm('Aktuellen Fortschritt ersetzen?')){state=data;save();render();return}
-    status.textContent='Wiederherstellung abgebrochen.';
-   }else{if(!sessionProfile)throw Error('Bitte zuerst ein Profil öffnen.');
-    const pid=cloud?.profileId||sessionProfile.id,user=await AtlasBackup.push(repo.value.trim(),token.value,pass.value,state,pid);status.textContent='Verschlüsselt unter users/'+user.id+'/profiles/'+pid+'/progress.enc.json gespeichert.'}
-  }catch(e){status.textContent=e.message||'Backup fehlgeschlagen.'}
-  finally{token.value=pass.value=repeat.value='';send.disabled=receive.disabled=legacy.disabled=false}
- }
- body.append(card(el('h2','GitHub-Backup'),note('Optional. Verwende ein separates privates GitHub-Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Ein öffentliches Repository wird abgelehnt.'),
- el('label','Privates Repository'),repo,el('label','GitHub Token'),token,el('label','Backup-Passwort'),pass,repeat,row(send,receive,legacy),status,
- note('Jedes Lernprofil erhält einen eigenen verschlüsselten Unterordner. Alle Personen mit Repository-Zugriff können alle verschlüsselten Dateien sehen. Für echte Trennung separate private Repositories verwenden. Das Passwort wird zur lokalen AES-GCM-Verschlüsselung verwendet. Bewahre es sicher auf. Ohne Passwort ist das Backup nicht wiederherstellbar.')));
+ body.append(card(el('h2','Private GitHub backup'),note('Automatic encrypted sync preserves recovery keys and checks for conflicting changes. Use Manage GitHub sync to connect, restore or synchronize your private repository.'),btn('GitHub-Sync verwalten',syncPanel,'primary')));
 
 }
 function download(x,name){let url=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -474,7 +459,7 @@ function loadAI(){
  if(model==='large'&&device!=='webgpu'){fail('Für das große Modell bitte WebGPU wählen.');return}
  aiState='loading';aiStatus='Lade Bibliothek und Modell …';aiError='';render();
  try{
-  worker=new Worker(new URL('./ai-worker.js',location.href),{type:'module'});
+  worker=new Worker(StudioRelease.asset('./ai-worker.js'),{type:'module'});
   worker.onmessage=({data:d})=>{
    if(d.kind==='progress'){aiStatus=(d.file?d.file+' · ':'')+(Number.isFinite(d.progress)?Math.round(d.progress)+' %':d.status||'');let p=$('st-ai-status');if(p)p.textContent=aiStatus;}
    if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiStatus='Modell bereit. Verarbeitung auf diesem Gerät.';if(page==='KI Tutor')render();}
@@ -596,6 +581,7 @@ function syncPanel(){
   content.replaceChildren();let status=note(syncStatus);status.id='sync-detail-status';status.setAttribute('role','status');
   add(content,status,note('Fortschritt wird verschlüsselt unter users/GitHub-ID/profiles/Profil-ID/progress.enc.json gespeichert. Sync läuft beim geöffneten, entsperrten Profil und mit Internet.'));
   if(cloud?.configured){
+   add(content,note('Connected private repository: '+cloud.repo));
    let recoveryStatus=note('');
    add(content,btn(cloud.recoveryKey?'Show recovery key':'Enable password recovery',async()=>{
     try{
@@ -614,30 +600,34 @@ function syncPanel(){
      try{if(confirm('Alte Kontosicherung in einen eigenen Profilordner kopieren?')){await cloud.migrate();draw()}}catch(e){status.textContent=e.message}
     }));
    }
-   add(content,row(btn('Jetzt synchronisieren',async()=>{await cloud?.run();draw()},'primary'),btn('Sync trennen',()=>{if(confirm('Lokale Sync-Einstellungen löschen? GitHub-Daten bleiben erhalten.')){cloud.disconnect();draw()}})));
+   add(content,row(btn('Jetzt synchronisieren',async()=>{await cloud?.run();draw()},'primary'),btn('Change repository or token',()=>{if(confirm('Change the private connection? Your local progress and previous encrypted backup will be preserved.')){drawConnection(true)}}),btn('Sync trennen',()=>{if(confirm('Remove local sync settings? Your GitHub data remains untouched.')){cloud.disconnect();draw()}})));
    if(syncConflict)add(content,note('Beide Geräte haben Änderungen. Wähle bewusst eine Version. Die andere Version wird ersetzt.'),row(
     btn('GitHub-Version übernehmen',async()=>{if(confirm('Lokalen Fortschritt durch GitHub ersetzen?')){await cloud.run('remote');draw()}}),
     btn('Lokale Version hochladen',async()=>{if(confirm('GitHub-Version durch lokalen Fortschritt ersetzen?')){await cloud.run('local');draw()}})));
    return;
   }
-  let repo=el('input');repo.placeholder='Besitzer/privates-repo';repo.autocomplete='off';
+  drawConnection(false);
+ }
+ function drawConnection(changing){
+  const previousKey=cloud?.recoveryKey;content.replaceChildren();
+  let repo=el('input');repo.value=cloud?.repo||'';repo.placeholder='owner/private-repo or GitHub URL';repo.autocomplete='off';
   let token=el('input');token.type='password';token.autocomplete='off';token.placeholder='Fine-grained GitHub Token';
-  let profileId=el('input');profileId.value=sessionProfile.id;profileId.autocomplete='off';profileId.placeholder='Profil-ID';
+  let profileId=el('input');profileId.value=cloud?.profileId||sessionProfile.id;profileId.autocomplete='off';profileId.placeholder='Profil-ID';
   let msg=note('');msg.setAttribute('role','status');
   let connect=btn('Sync aktivieren',async()=>{
    if(!repo.value.trim()||!token.value){msg.textContent='Repository und Token fehlen.';return}
    if(!AtlasBackup.validProfileId(profileId.value.trim())){msg.textContent='Bitte eine gültige Profil-ID eingeben.';return}
    const c=cloud;connect.disabled=true;msg.textContent='Prüfe GitHub …';
    try{
-    let r=await c.inspect(repo.value.trim(),token.value,profileId.value.trim()),choice=null;
+    const target=AtlasBackup.normalizeRepo(repo.value);let r=await c.inspect(target,token.value,profileId.value.trim()),choice=null;
     if(r.state){if(!confirm('Vorhandenes GitHub-Backup übernehmen und lokalen Fortschritt ersetzen? Das Backup muss mit diesem Profilpasswort verschlüsselt sein.'))return;choice='remote';}
-    await c.connect(repo.value.trim(),token.value,choice,profileId.value.trim());token.value='';draw();
+    await c.connect(target,token.value,choice,profileId.value.trim(),previousKey||null);token.value='';draw();
    }catch(e){msg.textContent=e.message||'Sync konnte nicht aktiviert werden.'}
    finally{connect.disabled=false}
   },'primary');
   add(content,note('Verwende ein separates privates Repository mit initialem Commit und einen auf dieses Repository beschränkten Token mit Contents-Lese-/Schreibrecht. Der Token wird lokal verschlüsselt gespeichert. Auf jedem Gerät einmal verbinden.'),
    el('label','Privates Repository'),repo,el('label','GitHub Token'),token,
-   el('label','Profil-ID'),profileId,note('Für ein bestehendes Profil auf einem anderen Gerät dessen Profil-ID einsetzen. Für ein neues Profil den vorgeschlagenen Wert behalten.'),connect,msg);
+   el('label','Profil-ID'),profileId,note('Use the same profile ID to reconnect or migrate your existing profile. Existing backups require explicit restoration.'),row(connect,changing?btn('Cancel',draw):null),msg);
  }
  draw();d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
@@ -664,7 +654,7 @@ async function unlockRemembered(p,password){
  openProfile(p,password,x);
 }
 function profileMenu(){
- pc.replaceChildren();add(pc,el('h2','Lernprofile'),note('Deine Profile bleiben auf diesem Gerät gespeichert. Gastdaten bleiben unverschlüsselt.'));
+ pc.replaceChildren();add(pc,el('span','Deutsch Studio · '+StudioRelease.version,'release-indicator'),el('h2','Lernprofile'),note('Your encrypted profiles are saved on this device. Connect the same private repository on your other devices to restore progress.'));
  if(sessionProfile){
   let status=note('');
   let trust=btn(rememberedId===sessionProfile.id?'Gerät nicht mehr merken':'Dieses Gerät merken',async()=>{
@@ -681,7 +671,7 @@ function profileMenu(){
   },'primary'),btn('Schließen',()=>pd.close())));return;
  }
  profiles().forEach(p=>pc.append(row(btn(p.name,()=>unlockForm(p),'profile-option'),btn('Remove from this device',()=>removeLocalProfile(p)))));
- add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Sign in / recover',()=>{accountForm();pc.querySelector('select').value='recover'})));
+ add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Sign in / recover',()=>accountForm('recover'))));
 }
 function removeLocalProfile(p){
  pc.replaceChildren();
@@ -701,7 +691,8 @@ function removeLocalProfile(p){
   }catch(e){status.textContent=e.message}
  }),btn('Zurück',profileMenu)),status);
 }
-function field(label,type){let input=el('input');input.type=type;input.autocomplete=type==='password'?'current-password':'off';return [el('label',label),input]}
+let fieldCounter=0;
+function field(label,type){let input=el('input'),l=el('label',label);input.type=type;input.id='profile-field-'+(++fieldCounter);l.htmlFor=input.id;input.autocomplete=type==='password'?'current-password':'off';return [l,input]}
 function trustChoice(){
  let check=el('input');check.type='checkbox';let label=el('label',' Dieses private Gerät merken');label.prepend(check);return {check,label};
 }
@@ -714,18 +705,28 @@ function unlockForm(p){
  }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status);
 }
 // A GitHub token is required once per device to access a private repository.
-function accountForm(){
+function accountForm(initialMode='register'){
  pc.replaceChildren();
+ const release=el('span','Deutsch Studio · '+StudioRelease.version,'release-indicator');
  let [nl,name]=field('Display name','text'),[pl,pass]=field('Password (at least 6 characters)','password');
- let [rl,repo]=field('Private GitHub repository','text');repo.placeholder='owner/repository';
- let [tl,token]=field('GitHub fine-grained token','password');
+ let [rl,repo]=field('Private GitHub repository','text');repo.placeholder='owner/repository or GitHub URL';repo.autocapitalize='none';repo.spellcheck=false;
+ let [repeatLabel,repeat]=field('Repeat password','password');pass.minLength=repeat.minLength=6;
+ pass.autocomplete=repeat.autocomplete='new-password';
+ let [tl,token]=field('GitHub fine-grained token','password');token.autocomplete='off';token.spellcheck=false;
  let [il,pid]=field('Existing profile ID (optional)','text');
  let [kl,recovery]=field('Recovery key (optional, if password forgotten)','password');
- let mode=el('select');for(const [v,t] of [['register','Create account'],['recover','Sign in / recover']]){let o=el('option',t);o.value=v;mode.append(o)}
+ let mode=el('select');mode.setAttribute('aria-label','Account action');for(const [v,t] of [['register','Create account'],['recover','Sign in / recover']]){let o=el('option',t);o.value=v;mode.append(o)}mode.value=initialMode;
+ let trust=trustChoice(),recoverFields=add(el('div'),il,pid,kl,recovery),repeatWrap=add(el('div','','account-field'),repeatLabel,repeat);
+ let help=el('details','','account-help');let makeLink=(text,url)=>{let a=el('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a};
+ let steps=el('ol');for(const [text,link] of [['Create a private repository and initialize it with a README.',makeLink('Create repository','https://github.com/new')],['Generate a fine-grained token for only that repository. Set Contents to read and write.',makeLink('Create token','https://github.com/settings/personal-access-tokens/new')],['Enter the repository and token below. Keep your recovery key in a safe place.',null]])steps.append(add(el('li'),el('span',text+' '),link));
+ add(help,el('summary','First time? Connect your private GitHub'),steps);
+ const change=()=>{const register=mode.value==='register';repeatWrap.hidden=!register;recoverFields.hidden=register;pass.autocomplete=register?'new-password':'current-password';name.required=register;nl.textContent=register?'Display name':'Display name (optional)';submit.textContent=register?'Create account & connect':'Sign in / restore';};mode.onchange=change;
  let status=note('');status.setAttribute('role','status');
  let submit=btn('Continue',async()=>{
   let n=name.value.trim(),pw=pass.value,r=repo.value.trim(),t=token.value.trim(),id=pid.value.trim()||null;
-  if(!n||Array.from(pw).length<6||!r||!t){status.textContent='Enter a name, password of at least 6 characters, repository and token.';return}
+  if((mode.value==='register'&&!n)||Array.from(pw).length<6||!r||!t){status.textContent='Enter a password of at least 6 characters, private repository and token (and a name for a new account).';return}
+  if(mode.value==='register'&&pw!==repeat.value){status.textContent='Passwords do not match.';return}
+  try{r=AtlasBackup.normalizeRepo(r)}catch(e){status.textContent=e.message;return}
   submit.disabled=true;status.textContent='Checking private repository …';
   try{
    let remoteId;
@@ -749,6 +750,8 @@ function accountForm(){
    if(mode.value==='recover'&&!remote.state)throw Error('No backup found for this account.');
    if(mode.value==='register'&&remote.state)throw Error('Profile already exists.');
    let x=remote.state||blank();if(!valid(x))throw Error('Invalid learning data.');
+   n=String(x.profileName||n||remote.user?.login||'Learner').slice(0,100);
+   if(mode.value==='register')x.profileName=n;
    if(remote.state&&!confirm('Restore this backup on this device?'))return;
    const localId=crypto.randomUUID();
    // Verify and establish private sync before accepting the local account.
@@ -761,7 +764,8 @@ function accountForm(){
     const envelope=await AtlasBackup.encrypt(x,pw),p={id:localId,name:n,envelope};
     localStorage.setItem(PROFILE_PREFIX+localId,JSON.stringify(p));
     setup.close();openProfile(p,pw,x);
-    token.value=pass.value=recovery.value='';
+    if(trust.check.checked){try{await rememberCurrent()}catch(_){alert('Remembering this device failed. Your profile is saved; unlock it with your password next time.')}}
+    token.value=pass.value=recovery.value=repeat.value='';
     if(recoveryKey){
      const d=el('dialog','','grammar-dialog'),key=el('input');key.value=recoveryKey;key.readOnly=true;
      add(d,el('h2','Save your recovery key'),note('Keep this key somewhere safe. It can restore your progress if you forget your password.'),key,
@@ -775,8 +779,9 @@ function accountForm(){
   }catch(e){status.textContent=e.message}
   finally{submit.disabled=false}
  },'primary');
- add(pc,el('h2','Account setup'),note('Connect your own private repository once on each device. Use a fine-grained token limited to that repository with Contents read/write permission. Your token is stored encrypted on this device.'),
- mode,nl,name,pl,pass,rl,repo,tl,token,il,pid,kl,recovery,submit,status,btn('Back',profileMenu));
+ add(pc,release,el('h2','Your learning account'),note('Your progress belongs to you. Connect your own private GitHub repository once on each device; the public application does not store user data.'),mode,help,
+ add(el('div','','account-field'),nl,name),add(el('div','','account-field'),pl,pass),repeatWrap,
+ add(el('div','','account-field'),rl,repo),add(el('div','','account-field'),tl,token),recoverFields,trust.label,note('Only remember your own locked device. A longer unique password is safer.'),row(submit,btn('Back',profileMenu)),status);change();
 }
 function profileForm(){accountForm()}
 pb.onclick=()=>{profileMenu();pd.showModal()};
