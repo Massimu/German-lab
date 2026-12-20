@@ -33,6 +33,20 @@ in a safe place; never clear browser data if progress has not synchronized.
 
 ## Learning workspace
 
+- Reading and listening studio: 24 original passages from A1–C2, 72
+  comprehension questions, contextual English glosses, slower local
+  playback and transcripts after listening answers. A local German device
+  voice is required for audio.
+- 24 guided free-writing prompts with criteria and model answers. Completion
+  is explicitly self-assessed. Raw writing is not saved in user backups;
+  optional correction uses the existing local model and can return to the
+  draft. The original course and mission completion totals remain unchanged.
+- Daily review center separates scheduled, upcoming and new cards.
+  Scheduled reviews from previous levels are included and ordered oldest
+  first; mixed review introduces at most eight new cards. Existing
+  spaced-repetition intervals, encrypted profiles and stable card IDs are preserved.
+
+
 - Personal coach: choose 5, 10 or 15 activities. The deterministic local
   planner balances up to eight skills and prioritizes mistakes and unmet
   practice needs. Each of the 24 units has a separate real-life mission with

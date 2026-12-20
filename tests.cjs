@@ -300,3 +300,35 @@ test('new mission skills contribute to the existing daily progress',()=>{
  assert.equal(l.dailySummary(events,now).Dialog,1);
  assert.equal(l.dailySummary(events,now).Satzbau,1);
 });
+
+test('all 24 units have original passages, distinct stable questions and writing criteria',()=>{
+ const course=require('./course.js'),reader=require('./reader.js');
+ assert.equal(reader.texts.length,24);assert.equal(reader.questions.length,72);
+ assert.equal(new Set(reader.questions.map(q=>q.id)).size,72);
+ for(const u of course.units){
+  const t=reader.forUnit(u.id);assert.ok(t);assert.equal(t.level,u.level);
+  assert.ok(t.text.split(/\s+/).length>=30);assert.equal(t.glossary.length,3);
+  assert.equal(t.questions.filter(q=>q.mode==='read').length,2);
+  assert.equal(t.questions.filter(q=>q.mode==='listen').length,1);
+  assert.ok(t.writing.prompt&&t.writing.sample&&t.writing.rubric.length===3);
+  for(const q of t.questions){assert.equal(reader.find(q.id),q);assert.equal(q.level,u.level);assert.ok(q.choices.includes(q.answer));assert.equal(new Set(q.choices).size,3)}
+  const parts=reader.segments(t.text,t.glossary);
+  assert.equal(parts.map(p=>p.text).join(''),t.text);
+  assert.ok(parts.some(p=>p.meaning));
+ }
+});
+test('review partition separates actual scheduled and new cards, oldest first; mixed introduces at most eight',()=>{
+ const r=require('./review.js'),items=['new1','later','due2','due1',...Array.from({length:10},(_,i)=>'fresh'+i)].map(id=>({id}));
+ const groups=r.partition(items,{due1:{due:5},due2:{due:8},later:{due:50}},q=>q.id,10);
+ assert.deepEqual(groups.scheduled.map(q=>q.id),['due1','due2']);
+ assert.deepEqual(groups.later.map(q=>q.id),['later']);
+ assert.equal(groups.fresh.length,11);
+ assert.deepEqual(r.sessionPlan(groups,'due',20).map(q=>q.id),['due1','due2']);
+ assert.equal(r.sessionPlan(groups,'mixed',20).length,10);
+ assert.equal(r.sessionPlan(groups,'mixed',1)[0].id,'due1');
+ assert.equal(r.sessionPlan(groups,'new',8).length,8);
+});
+test('guided writing completion contributes to daily practice, separately from correct writing answers',()=>{
+ const l=require('./learning.js'),now=new Date(2026,11,20,12),events=[{skill:'Schreibjournal',at:+now}];
+ assert.equal(l.dailySummary(events,now).Schreibjournal,1);assert.equal(l.dailySummary(events,now).Schreiben,0);
+});

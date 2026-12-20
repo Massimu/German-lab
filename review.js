@@ -98,6 +98,22 @@ function schedule(old,rating,now=Date.now()){
  return {days:next,due:now+(next?next*86400000:600000),last:now,rating};
 }
 function due(card,now=Date.now()){return !card||card.due<=now}
-const api={english,explanations,schedule,due,ratings};
+// Keep existing intervals and IDs. Scheduled cards have priority over new ones,
+// even when they belong to an earlier study level.
+function partition(items,cards,keyOf,now=Date.now()){
+ const unique=[...new Map(items.map(q=>[keyOf(q),q])).values()],scheduled=[],fresh=[],later=[];
+ for(const q of unique){const c=cards[keyOf(q)];if(!c)fresh.push(q);else if(c.due<=now)scheduled.push(q);else later.push(q)}
+ scheduled.sort((a,b)=>cards[keyOf(a)].due-cards[keyOf(b)].due);
+ return {scheduled,fresh,later};
+}
+function sessionPlan(groups,mode='mixed',limit=20){
+ const n=Math.max(1,Math.min(30,Math.floor(limit)));
+ if(mode==='due')return groups.scheduled.slice(0,n);
+ if(mode==='new')return groups.fresh.slice(0,n);
+ // Limit new material in a mixed review, leaving overdue material at the front.
+ const scheduled=groups.scheduled.slice(0,n);
+ return [...scheduled,...groups.fresh.slice(0,Math.min(8,n-scheduled.length))];
+}
+const api={english,explanations,schedule,due,ratings,partition,sessionPlan};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioReview=api;
 })(globalThis);

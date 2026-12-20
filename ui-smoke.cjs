@@ -16,14 +16,14 @@ class Element{
  click(){if(!this.disabled&&!this.hidden)return this.onclick?.({stopPropagation(){}})}
 }
 const ids={};for(const id of ['studio','st-body','st-nav','sync-btn','profile-dialog','profile-content','profile-btn','ai-indicator'])ids[id]=new Element('div');
-const document={getElementById:id=>ids[id]||null,createElement:t=>new Element(t),body:new Element('body'),querySelectorAll:()=>[],addEventListener(){}};
+const document={getElementById:id=>ids[id]||null,createElement:t=>new Element(t),createTextNode:t=>{const n=new Element('#text');n.textContent=t;return n},body:new Element('body'),querySelectorAll:()=>[],addEventListener(){}};
 const storage={};Object.defineProperties(storage,{getItem:{value:k=>storage[k]||null},setItem:{value:(k,v)=>storage[k]=v},removeItem:{value:k=>delete storage[k]}});
 const initialState={version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}};
 storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test learner',envelope:{}});
 let writes=0;
 const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async()=>initialState,encrypt:async()=>{writes++;return {}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
@@ -47,6 +47,16 @@ setTimeout(async()=>{
  }
  press('Check answer');assert.ok(root.textContent.includes('Correct!'));
  await context.flushStudioProfile();assert.equal(initialState.events.length,3);assert.ok(writes>0);
- console.log('PASS: personal coach, guided dialogue, AI return, tap-to-build, undo, progress save callbacks');
+ press('Exit');press('Open learning passage');assert.ok(root.textContent.includes('Eine neue Kollegin'));
+ press('wohne');assert.ok(root.textContent.includes('live'));
+ press('Read and answer');press('In Hannover');press('Check answer');press('Continue');press('Mit Anna');press('Check answer');press('Finish session');press('Done');
+ const draft=all(root).find(n=>n.tagName==='textarea');draft.value='Ich heiße Alex. Ich wohne in Hannover.';draft.oninput();
+ for(const c of all(root).filter(n=>n.tagName==='input'&&n.type==='checkbox')){c.checked=true;c.onchange()}
+ press('Mark writing as practiced');assert.ok(root.textContent.includes('Writing practice completed'));
+ press('Correct with local AI');press('Return to your exercise');assert.equal(all(root).find(n=>n.tagName==='textarea').value,'Ich heiße Alex. Ich wohne in Hannover.');
+ press('Today',ids['st-nav']);press('Daily flashcards');assert.ok(root.textContent.includes('Daily review'));assert.ok(root.textContent.includes('Start balanced review'));
+ await context.flushStudioProfile();assert.equal(initialState.events.length,6);
+
+ console.log('PASS: coach, dialogue, AI return, sentence builder, passage, glossary, writing, review navigation');
  }catch(e){console.error(e);process.exitCode=1}
 },100);
