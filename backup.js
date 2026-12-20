@@ -6,7 +6,7 @@
  function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s)}
  function bytes(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
  async function key(password,salt){
-  if(typeof password!=='string'||password.length<12)throw Error('Das Backup-Passwort braucht mindestens 12 Zeichen.');
+  if(typeof password!=='string'||Array.from(password).length<6)throw Error('Das Backup-Passwort braucht mindestens 6 Zeichen.');
   if(!root.crypto?.subtle)throw Error('Web Crypto benötigt HTTPS.');
   const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
