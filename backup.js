@@ -49,12 +49,17 @@
   if(!Number.isSafeInteger(u.id)||u.id<=0)throw Error('GitHub-Konto konnte nicht geprüft werden.');
   return {id:u.id,login:u.login};
  }
- const userFile=id=>'/contents/users/'+id+'/progress.enc.json';
+ const validProfileId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+ function userFile(id,profileId){
+  if(profileId==null)return '/contents/users/'+id+'/progress.enc.json';
+  if(!validProfileId(profileId))throw Error('Ungültige Profil-ID.');
+  return '/contents/users/'+id+'/profiles/'+profileId.toLowerCase()+'/progress.enc.json';
+ }
  async function existing(repo,token,branch,file){
   return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true});
  }
- async function push(repo,token,password,state){
-  const info=await repoInfo(repo,token),user=await userInfo(token),file=userFile(user.id);
+ async function push(repo,token,password,state,profileId){
+  const info=await repoInfo(repo,token),user=await userInfo(token),file=userFile(user.id,profileId);
   const old=await existing(repo,token,info.default_branch,file);
   const envelope=await encrypt(state,password);
   const content=b64(encoder.encode(JSON.stringify(envelope)));
@@ -63,22 +68,22 @@
   await request('/repos/'+repo+file,token,{method:'PUT',body:JSON.stringify(body)});
   return user;
  }
- async function readBackup(repo,token,password,legacy=false){
+ async function readBackup(repo,token,password,legacy=false,profileId){
   const info=await repoInfo(repo,token),user=await userInfo(token);
-  const file=legacy?'/contents/backups/progress.enc.json':userFile(user.id);
+  const file=legacy?'/contents/backups/progress.enc.json':userFile(user.id,profileId);
   const f=await existing(repo,token,info.default_branch,file);
   if(!f||f.type!=='file')throw Error('Kein Backup gefunden.');
   let content=f.content;
   if(!content||f.encoding!=='base64'){const blob=await request('/repos/'+repo+'/git/blobs/'+f.sha,token);content=blob.content}
   return decrypt(JSON.parse(decoder.decode(bytes(content.replace(/\s/g,'')))),password);
  }
- const pull=(repo,token,password)=>readBackup(repo,token,password);
+ const pull=(repo,token,password,profileId)=>readBackup(repo,token,password,false,profileId);
  // Legacy backups are read only after an explicit user choice.
  const pullLegacy=(repo,token,password)=>readBackup(repo,token,password,true);
  // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
- async function syncRead(repo,token,password){
+ async function syncRead(repo,token,password,profileId){
   const info=await repoInfo(repo,token),user=await userInfo(token);
-  const f=await existing(repo,token,info.default_branch,userFile(user.id));
+  const f=await existing(repo,token,info.default_branch,userFile(user.id,profileId));
   if(!f)return {user,sha:null,state:null};
   if(f.type!=='file'||!f.sha)throw Error('Backup-Pfad ist keine Datei.');
   let content=f.content;
@@ -86,15 +91,15 @@
   const state=await decrypt(JSON.parse(decoder.decode(bytes(content.replace(/\s/g,'')))),password);
   return {user,sha:f.sha,state};
  }
- async function syncWrite(repo,token,password,state,expectedSha){
+ async function syncWrite(repo,token,password,state,expectedSha,profileId){
   const info=await repoInfo(repo,token),user=await userInfo(token);
   const envelope=await encrypt(state,password);
   const body={message:'Sync encrypted learning progress',content:b64(encoder.encode(JSON.stringify(envelope))),branch:info.default_branch};
   if(expectedSha)body.sha=expectedSha;
-  const result=await request('/repos/'+repo+userFile(user.id),token,{method:'PUT',body:JSON.stringify(body)});
+  const result=await request('/repos/'+repo+userFile(user.id,profileId),token,{method:'PUT',body:JSON.stringify(body)});
   if(!result.content?.sha)throw Error('GitHub hat keine Datei-ID zurückgegeben.');
   return {user,sha:result.content.sha};
  }
- const api={encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite};
+ const api={encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite,validProfileId};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
