@@ -239,3 +239,31 @@ test('GitHub connection preflight identifies read access and explains permission
   await assert.rejects(backup.checkConnection('me/private',secret),/rate limiting/);
  }finally{global.fetch=original}
 });
+
+test('structured course covers all six levels, every grammar lesson, and stable scenario exercises',()=>{
+ const course=require('./course.js');
+ const chapters=global.GrammarStudio.chapters;
+ assert.equal(course.units.length,24);
+ const ids=course.units.flatMap(u=>course.grammarQuestions(u,chapters).map(q=>q.id));
+ assert.equal(new Set(ids).size,chapters.length);
+ assert.equal(ids.length,chapters.length);
+ const qids=course.units.flatMap(u=>u.questions.map(q=>q.id));
+ assert.equal(qids.length,216); assert.equal(new Set(qids).size,qids.length);
+ for(const l of data.levels)assert.equal(course.units.filter(u=>u.level===l).length,4);
+ for(const u of course.units){
+  assert.ok(course.grammarQuestions(u,chapters).every(q=>q.level===u.level));
+  assert.equal(u.questions.length,9);
+  for(const q of u.questions){assert.equal(course.find(q.id),q);if(q.choices)assert.ok(q.choices.includes(q.answer));assert.ok(q.hint&&q.answer);if(q.skill==='Hören')assert.ok(q.audio)}
+ }
+ const u=course.units[0],q=u.questions[0],state={events:[{skill:q.skill,id:q.id,ok:true,at:1}]};
+ assert.equal(course.progress(u,chapters,state).correct,1);
+ state.events.push({skill:q.skill,id:q.id,ok:false,at:2});
+ assert.equal(course.progress(u,chapters,state).correct,0);
+ assert.equal(course.nextUnit(u.level,chapters,state),u);
+});
+
+test('course adaptive practice prioritizes mistakes and still-unseen material',()=>{
+ const course=require('./course.js'),qs=course.units[0].questions.slice(0,3);
+ const state={events:[{skill:qs[0].skill,id:qs[0].id,ok:true,at:1},{skill:qs[1].skill,id:qs[1].id,ok:false,at:2}]};
+ assert.deepEqual(course.practiceOrder(qs,state,100,()=>0).map(q=>q.id),[qs[1].id,qs[2].id,qs[0].id]);
+});

@@ -33,6 +33,15 @@ in a safe place; never clear browser data if progress has not synchronized.
 
 ## Learning workspace
 
+- A structured, original A1–C2 course: 24 practical units with 72 bilingual
+  phrases and 216 additional comprehension, writing and listening activities.
+  Every one of the 168 grammar lessons belongs to a unit. Linked vocabulary,
+  grammar, flashcards and optional AI help are available directly in each unit.
+- The Today dashboard, Course path, Words, Practice and More navigation are
+  designed for mobile use. Course progress uses the latest result of each
+  activity in the same encrypted profile history; no data migration is needed.
+  Writing checks reference answers, not every valid German alternative.
+
 - 7,200 frequency-banded study vocabulary entries plus starter words. Filter by
   part of speech, noun gender and 24 curated vocabulary themes. The A1–C2 bands
   are frequency-based estimates rather than official CEFR word lists.
