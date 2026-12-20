@@ -28,7 +28,7 @@ function valid(x){
  Object.values(x.mistakes).every(m=>map(m)&&typeof m.skill==='string'&&typeof m.id==='string'&&typeof m.expected==='string'&&Number.isFinite(m.at));
 }
 function save(){if(sessionProfile){const c=cloud;queueProfile().then(()=>{if(c===cloud&&!profileError)c?.schedule()});return;}try{localStorage.setItem(KEY,JSON.stringify(state));}catch(_){alert('Speichern nicht möglich. Bitte Fortschritt exportieren.');}}
-const el=(tag,txt='',cls='')=>{let n=document.createElement(tag);if(txt!=='')n.textContent=txt;if(cls)n.className=cls;return n};
+const el=(tag,txt='',cls='')=>{let n=document.createElement(tag);if(txt!=='')n.textContent=StudioEnglish.translate(txt);if(cls)n.className=cls;return n};
 const add=(p,...cs)=>{cs.filter(Boolean).forEach(c=>p.append(c));return p};
 const btn=(txt,fn,cls='')=>{let b=el('button',txt,cls);b.type='button';b.onclick=fn;return b};
 const row=(...cs)=>add(el('div','','st-row'),...cs);
@@ -377,7 +377,7 @@ function syncLabel(message,conflict,configured){
  syncStatus=message;syncConflict=conflict;
  syncButton.textContent=conflict?'Sync prüfen':configured?'Sync aktiv':'Sync einrichten';
  const issue=/fehlgeschlagen|Offline|nicht entsperrt/.test(message);
- syncButton.textContent=conflict?'Sync prüfen':issue?'Sync warten':configured?'Sync aktiv':'Sync einrichten';
+ syncButton.textContent=conflict?'Review sync':issue?'Sync waiting':configured?'Sync active':'Set up sync';
  syncButton.dataset.state=conflict?'conflict':issue?'waiting':configured?'active':'off';
  syncButton.title=message;
  const status=$('sync-detail-status');if(status)status.textContent=message;const homeStatus=$('home-sync-status');if(homeStatus)homeStatus.textContent=message;
@@ -445,7 +445,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // Profiles persist locally. Device trust is optional and can be removed at any time.
 const pd=$('profile-dialog'),pc=$('profile-content'),pb=$('profile-btn');
 let rememberedId=null;
-function profileLabel(){pb.textContent=sessionProfile?sessionProfile.name:'Profil';}
+function profileLabel(){pb.textContent=sessionProfile?sessionProfile.name:'Profile';}
 function openProfile(p,password,x){
  sessionProfile={id:p.id,name:p.name,password};state=x;startSync();
  page='Start';profileLabel();if(pd.open)pd.close();render();
@@ -477,7 +477,7 @@ function profileMenu(){
   },'primary'),btn('Schließen',()=>pd.close())));return;
  }
  profiles().forEach(p=>pc.append(btn(p.name,()=>unlockForm(p),'profile-option')));
- add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Gastmodus',()=>{try{let x=JSON.parse(localStorage.getItem(KEY));state=valid(x)?x:blank()}catch(_){state=blank()}page='Start';pd.close();profileLabel();render()})));
+ add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Sign in / recover',()=>{accountForm();pc.querySelector('select').value='recover'})));
 }
 function field(label,type){let input=el('input');input.type=type;input.autocomplete=type==='password'?'current-password':'off';return [el('label',label),input]}
 function trustChoice(){
@@ -491,26 +491,62 @@ function unlockForm(p){
  if(trust.check.checked){try{await rememberCurrent()}catch(_){alert('Dieses Gerät konnte nicht gemerkt werden.')}}
  }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status);
 }
-function profileForm(){
- pc.replaceChildren();let [nl,name]=field('Profilname','text'),[pl,pass]=field('Passwort (mindestens 6 Zeichen)','password'),[rl,repeat]=field('Passwort wiederholen','password');
- let check=el('input');check.type='checkbox';let label=el('label','Gastfortschritt übernehmen und Gastdaten löschen');label.prepend(check);let trust=trustChoice(),status=note('');
- add(pc,el('h2','Neues Profil'),nl,name,pl,pass,rl,repeat,note('Sechs Zeichen sind möglich. Ein längeres Passwort schützt deine Backups besser.'),label,trust.label,note('Nur auf einem privaten Gerät merken.'),row(btn('Profil erstellen',async()=>{
- if(!name.value.trim()||Array.from(pass.value).length<6||pass.value!==repeat.value){status.textContent='Name und übereinstimmendes Passwort mit mindestens 6 Zeichen erforderlich.';return}
- try{
- let x=blank();if(check.checked){let old=JSON.parse(localStorage.getItem(KEY));if(valid(old))x=old;}
- const password=pass.value,id=crypto.randomUUID(),envelope=await AtlasBackup.encrypt(x,password);
- await AtlasBackup.decrypt(envelope,password);
- const p={id,name:name.value.trim(),envelope};localStorage.setItem(PROFILE_PREFIX+id,JSON.stringify(p));
- if(check.checked)localStorage.removeItem(KEY);
- openProfile(p,password,x);pass.value=repeat.value='';
- if(trust.check.checked){try{await rememberCurrent()}catch(_){alert('Dieses Gerät konnte nicht gemerkt werden.')}}
- }catch(e){status.textContent=e.message}
- },'primary'),btn('Zurück',profileMenu)),status);
+// A GitHub token is required once per device to access a private repository.
+function accountForm(){
+ pc.replaceChildren();
+ let [nl,name]=field('Display name','text'),[pl,pass]=field('Password (at least 6 characters)','password');
+ let [rl,repo]=field('Private GitHub repository','text');repo.placeholder='owner/repository';
+ let [tl,token]=field('GitHub fine-grained token','password');
+ let [il,pid]=field('Existing profile ID (optional)','text');
+ let mode=el('select');for(const [v,t] of [['register','Create account'],['recover','Sign in / recover']]){let o=el('option',t);o.value=v;mode.append(o)}
+ let status=note('');status.setAttribute('role','status');
+ let submit=btn('Continue',async()=>{
+  let n=name.value.trim(),pw=pass.value,r=repo.value.trim(),t=token.value.trim(),id=pid.value.trim()||null;
+  if(!n||Array.from(pw).length<6||!r||!t){status.textContent='Enter a name, password of at least 6 characters, repository and token.';return}
+  submit.disabled=true;status.textContent='Checking private repository …';
+  try{
+   let remoteId;
+   if(mode.value==='recover'){
+    let ids=await AtlasBackup.listProfiles(r,t);
+    if(id&&!AtlasBackup.validProfileId(id))throw Error('Invalid profile ID.');
+    if(id)remoteId=id;
+    else if(ids.length===1)remoteId=ids[0];
+    else if(ids.length>1)throw Error('Multiple profiles found. Enter the profile ID from your other device: '+ids.join(', '));
+    else remoteId=null; // older account-wide backup
+   }else remoteId=crypto.randomUUID();
+   let remote=await AtlasBackup.syncRead(r,t,pw,remoteId);
+   if(mode.value==='recover'&&!remote.state)throw Error('No backup found for this account.');
+   if(mode.value==='register'&&remote.state)throw Error('Profile already exists.');
+   let x=remote.state||blank();if(!valid(x))throw Error('Invalid learning data.');
+   if(remote.state&&!confirm('Restore this backup on this device?'))return;
+   let localId=crypto.randomUUID(),envelope=await AtlasBackup.encrypt(x,pw);
+   let p={id:localId,name:n,envelope};
+   localStorage.setItem(PROFILE_PREFIX+localId,JSON.stringify(p));
+   openProfile(p,pw,x);
+   try{await cloud.connect(r,t,remote.state?'remote':null,remoteId)}catch(e){alert('Profile saved locally. Sync setup failed: '+e.message)}
+   token.value=pass.value='';
+  }catch(e){status.textContent=e.message}
+  finally{submit.disabled=false}
+ },'primary');
+ add(pc,el('h2','Account setup'),note('Connect your own private repository once on each device. Use a fine-grained token limited to that repository with Contents read/write permission. Your token is stored encrypted on this device.'),
+ mode,nl,name,pl,pass,rl,repo,tl,token,il,pid,submit,status,btn('Back',profileMenu));
 }
+function profileForm(){accountForm()}
 pb.onclick=()=>{profileMenu();pd.showModal()};
-pd.addEventListener('cancel',e=>{if(!sessionProfile&&profiles().length)e.preventDefault()});
+pd.addEventListener('cancel',e=>{if(!sessionProfile)e.preventDefault()});
 window.flushStudioProfile=async()=>{await profileWrites;return !profileError};
 async function initializeProfiles(){
+ const resetKey='deutsch-studio-account-migration-v12';
+ if(!localStorage.getItem(resetKey)){
+  if(profiles().length||localStorage.getItem(KEY)){
+   if(confirm('Reset local Deutsch Studio profiles on this device? Unsynced progress will be lost. Private GitHub backups are preserved.')){
+    for(const k of Object.keys(localStorage))if(k===KEY||k.startsWith(PROFILE_PREFIX)||k.startsWith('deutsch-studio-sync-v1:')||k.startsWith('deutsch-studio-sync-meta-v1:'))localStorage.removeItem(k);
+    await StudioDevice.forget().catch(()=>{});state=blank();
+   }
+  }
+  localStorage.setItem(resetKey,'done');
+ }
+
  syncLabel(syncStatus,false,false);profileLabel();
  const list=profiles();
  try{
@@ -518,6 +554,7 @@ async function initializeProfiles(){
   if(p){await unlockRemembered(p,saved.password);rememberedId=p.id;return}
  }catch(_){/* Fall back to the profile picker when device storage is unavailable. */}
  if(list.length){state=blank();profileMenu();pd.showModal();}
+ else {accountForm();pd.showModal();}
  render();
 }
 window.openGermanTutor=(text)=>{
