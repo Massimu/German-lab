@@ -15,7 +15,7 @@ function caseExercise(word,forms,number,index){
 }
 function dayKey(date){return date.getFullYear()+'-'+(date.getMonth()+1)+'-'+date.getDate()}
 function dailySummary(events,now=new Date()){
- const today=dayKey(now),counts={Wort:0,Wortformen:0,Grammatik:0,Lesen:0,Schreiben:0,Hören:0};
+ const today=dayKey(now),counts={Wort:0,Wortformen:0,Grammatik:0,Lesen:0,Schreiben:0,Hören:0,Dialog:0,Satzbau:0};
  for(const e of events||[])if(dayKey(new Date(e.at))===today&&Object.hasOwn(counts,e.skill))counts[e.skill]++;
  return counts;
 }

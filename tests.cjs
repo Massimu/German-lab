@@ -267,3 +267,36 @@ test('course adaptive practice prioritizes mistakes and still-unseen material',(
  const state={events:[{skill:qs[0].skill,id:qs[0].id,ok:true,at:1},{skill:qs[1].skill,id:qs[1].id,ok:false,at:2}]};
  assert.deepEqual(course.practiceOrder(qs,state,100,()=>0).map(q=>q.id),[qs[1].id,qs[2].id,qs[0].id]);
 });
+
+test('all 24 course units have stable contextual missions with valid dialogue and sentence questions',()=>{
+ const course=require('./course.js'),coach=require('./coach.js');
+ assert.equal(coach.situations.length,24);
+ assert.equal(coach.builders.length,72);
+ assert.equal(coach.items.length,120);
+ assert.equal(new Set(coach.items.map(q=>q.id)).size,120);
+ for(const u of course.units){
+  const qs=coach.forUnit(u.id);assert.equal(qs.length,5);
+  assert.equal(qs.filter(q=>q.kind==='dialog').length,2);
+  assert.equal(qs.filter(q=>q.kind==='order').length,3);
+  for(const q of qs){assert.equal(coach.find(q.id),q);assert.equal(q.level,u.level);assert.ok(q.hint);if(q.kind==='order')assert.equal(q.chunks.join(' '),q.answer);else{assert.ok(q.choices.includes(q.answer));assert.ok(q.partner&&q.goal&&q.audio);assert.equal(new Set(q.choices).size,3)}}
+ }
+ const q=coach.items[0],state={events:[{skill:q.skill,id:q.id,ok:true,at:1}]};
+ assert.equal(coach.stats(coach.forUnit(coach.situations[0].unitId),state).correct,1);
+ state.events.push({skill:q.skill,id:q.id,ok:false,at:2});assert.equal(coach.stats([q],state).correct,0);
+});
+test('local coach selects unique activities across skills, prefers weak pools and respects the session size',()=>{
+ const c=require('./coach.js'),pools=Object.fromEntries(c.skills.map(skill=>[skill,Array.from({length:5},(_,i)=>({skill,id:skill+':'+i}))]));
+ const state={events:[{skill:'Wort',id:'Wort:0',ok:false,at:100}]};
+ const plan=c.plan({pools,state,limit:10,now:100,random:()=>0});
+ assert.equal(plan.length,10);
+ assert.equal(new Set(plan.map(q=>q.skill+'|'+q.id)).size,10);
+ assert.equal(new Set(plan.slice(0,8).map(q=>q.skill)).size,8);
+ assert.equal(plan[0].id,'Wort:0');
+ assert.equal(c.plan({pools,state,limit:5,now:100,random:()=>0}).length,5);
+ assert.equal(c.plan({pools:{},state,limit:15}).length,0);
+});
+test('new mission skills contribute to the existing daily progress',()=>{
+ const l=require('./learning.js'),now=new Date(2026,11,20,12),events=[{skill:'Dialog',at:+now},{skill:'Satzbau',at:+now}];
+ assert.equal(l.dailySummary(events,now).Dialog,1);
+ assert.equal(l.dailySummary(events,now).Satzbau,1);
+});

@@ -33,6 +33,19 @@ in a safe place; never clear browser data if progress has not synchronized.
 
 ## Learning workspace
 
+- Personal coach: choose 5, 10 or 15 activities. The deterministic local
+  planner balances up to eight skills and prioritizes mistakes and unmet
+  practice needs. Each of the 24 units has a separate real-life mission with
+  two contextual conversation decisions and three tap-to-build sentences
+  (120 extra activities). Conversation choices are guided reading/response
+  practice, not speech recognition. Sentence building checks the original
+  reference order; other valid phrasings may exist. Mission progress is tracked
+  separately from the existing course to preserve prior completion.
+- All new exercises use stable IDs in the existing encrypted event and mistake
+  history. Keyboard shortcuts make German characters accessible on phones.
+  Local AI can explain a completed answer and return to the same exercise.
+
+
 - A structured, original A1–C2 course: 24 practical units with 72 bilingual
   phrases and 216 additional comprehension, writing and listening activities.
   Every one of the 168 grammar lessons belongs to a unit. Linked vocabulary,

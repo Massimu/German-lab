@@ -128,7 +128,7 @@ function nextUnit(level,chapters,state){const list=units.filter(u=>u.level===lev
 function practiceOrder(questions,state,now=Date.now(),random=Math.random){
  const latest=new Map();for(const e of state.events||[]){const k=e.skill+'|'+e.id;if(!latest.has(k)||latest.get(k).at<=e.at)latest.set(k,e)}
  return questions.map(q=>{
-  const k=q.skill+'|'+q.id,e=latest.get(k),c=state.cards?.['review:'+q.skill+':'+q.id];
+  const k=q.skill+'|'+q.id,e=latest.get(k),c=state.cards?.[q.skill==='Wort'?q.id:'review:'+q.skill+':'+q.id];
   return {q,score:(state.mistakes?.[k]||e&&!e.ok?40:!e?25:0)+(c&&c.due<=now?5:0)+random()};
  }).sort((a,b)=>b.score-a.score).map(x=>x.q);
 }
