@@ -47,3 +47,7 @@ input:not([type=checkbox]),select,textarea{width:100%;border:1px solid #d5cfe3;b
 .word-tile .word-open{font-size:1.2rem;font-weight:780}
 .sync-pill[data-state=waiting]{background:#fff0d4;color:#754914}
 .update-notice{position:fixed;bottom:16px;right:16px;z-index:5;background:#39216e;color:white;box-shadow:0 6px 20px #21113b40}
+.topic-tile{background:linear-gradient(140deg,#fff,#e6e1ff);border-color:#c5b8f5}
+.topic-track{height:7px;border-radius:20px;background:#d8d1ec;overflow:hidden}
+.topic-track span{display:block;height:100%;background:#6744d9;border-radius:inherit}
+.topic-dialog details{margin:8px 0}

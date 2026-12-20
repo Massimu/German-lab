@@ -119,3 +119,20 @@ test('encrypted sync uses private per-user paths and detects divergent devices',
   if(originalNavigator)Object.defineProperty(global,'navigator',originalNavigator);else delete global.navigator;
  }
 });
+test('knowledge graph covers lessons and has valid prerequisite links',()=>{
+ require('./grammar.js');const k=require('./knowledge.js'),chapters=globalThis.GrammarStudio.chapters;
+ const ids=new Set(k.topics.map(t=>t.id)),covered=new Set();
+ assert.equal(ids.size,k.topics.length);
+ for(const t of k.topics){
+  assert.ok(t.requires.every(id=>ids.has(id)&&id!==t.id));
+  const qs=k.questions(t,chapters);assert.ok(qs.length);
+  for(const n of t.chapters)assert.ok(chapters.some(g=>g.id==='gram:'+n));
+  qs.forEach(q=>covered.add(q.id));
+ }
+ assert.equal(covered.size,chapters.length);
+});
+test('adaptive practice prioritizes mistakes and due cards',()=>{
+ const k=require('./knowledge.js'),qs=['a','b','c'].map(id=>({skill:'Grammatik',id}));
+ const ranked=k.prioritize(qs,{mistakes:{'Grammatik|b':{}},cards:{'review:Grammatik:c':{due:1}},now:10,random:()=>0});
+ assert.deepEqual(ranked.map(q=>q.id),['b','c','a']);
+});

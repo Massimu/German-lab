@@ -41,7 +41,7 @@ const words=[...starters,...DATA.levels.flatMap(l=>DATA.vocab[l].map(([id,de,en,
 const wordName=w=>(w.article?w.article+' ':'')+w.de;
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let page='Start',worker=null,workerURL='',aiState='idle',busy=false,aiStatus='',aiError='',lastAnswer='',lastInput='',chat=[],task='Korrigieren',model='small',device='wasm',timer=null;
-const pages=['Start','Wörter','Grammatik','Training','KI Tutor','Fehler','Fortschritt','Quellen'];
+const pages=['Start','Wörter','Grammatik','Wissen','Training','KI Tutor','Fehler','Fortschritt','Quellen'];
 function event(skill,id,ok,expected=''){
  state.events.push({skill,id,ok,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
  let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];save();
@@ -50,7 +50,7 @@ function go(p){page=p;render();window.scrollTo(0,0)}
 function levelSelect(){let s=el('select');s.setAttribute('aria-label','Sprachniveau');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;save();render()};return s}
 function render(){
  nav.replaceChildren();pages.forEach(p=>{let b=btn(p,()=>go(p),p===page?'selected':'');if(p===page)b.setAttribute('aria-current','page');nav.append(b)});
- body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Training':practice,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
+ body.replaceChildren();let views={'Start':home,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();
 }
 function levelWords(){return words.filter(w=>w.level===state.level)}
 function home(){
@@ -64,7 +64,7 @@ function home(){
   card(el('div',String(state.events.length),'st-word'),note('Übungen insgesamt'))),
   card(el('h2','Dein Lernniveau'),levelSelect(),note('Wortgruppen sind nach Häufigkeit sortiert und ungefähr den Niveaus zugeordnet.')),
   card(el('h2','Profil & Online-Sync'),homeSyncStatus(),btn('GitHub-Sync verwalten',syncPanel)),
-  row(btn('Wörterbuch',()=>go('Wörter')),btn('Grammatik',()=>go('Grammatik')),btn('Training',()=>go('Training'))));
+  row(btn('Wörterbuch',()=>go('Wörter')),btn('Grammatik',()=>go('Grammatik')),btn('Wissen',()=>go('Wissen')),btn('Training',()=>go('Training'))));
 }
 function homeSyncStatus(){
  let n=note(sessionProfile?syncStatus:'Melde dich mit einem Profil an, um Fortschritt zu sichern.');n.id='home-sync-status';return n;
@@ -198,6 +198,62 @@ function dueReview(){
 }
 function grammar(){
  GrammarStudio.render({body,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck});
+}
+// The map connects existing lessons. Study history remains in the normal profile state.
+function knowledge(){
+ const topics=StudioKnowledge.topics;
+ const search=el('input');search.type='search';search.placeholder='Search study topics';
+ const list=el('div','','grammar-grid');
+ function draw(){
+  list.replaceChildren();let query=norm(search.value);
+  topics.filter(t=>norm(t.title).includes(query)).forEach(t=>{
+   const qs=StudioKnowledge.questions(t,GrammarStudio.chapters);
+   const mastered=qs.filter(q=>state.events.some(e=>e.skill===q.skill&&e.id===q.id&&e.ok)).length;
+   const b=btn('',()=>topicDetail(t),'grammar-tile topic-tile');
+   add(b,el('span',t.level+' → C2','eyebrow'),el('strong',t.title),note(mastered+' / '+qs.length+' lessons answered correctly at least once'),
+    add(el('div','','topic-track'),Object.assign(el('span'),{})));
+   b.lastChild.firstChild.style.width=(100*mastered/Math.max(1,qs.length))+'%';list.append(b);
+  });
+ }
+ search.oninput=draw;
+ add(body,el('h1','Knowledge map'),note('Explore connected grammar topics, prerequisites and practice. Progress reflects your recorded answers.'),search,
+  card(el('h2','Adaptive practice'),note('Combines vocabulary, case forms and grammar, prioritizing unresolved mistakes and due cards.'),
+   row(levelSelect(),btn('Start adaptive practice',mixedAdaptivePractice,'primary'))),list);draw();
+}
+function mixedAdaptivePractice(){
+ const grammar=GrammarStudio.chapters.filter(g=>g.level===state.level).map(g=>({skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}));
+ const vocab=levelWords().map(questionWord);
+ const forms=shuffle(levelWords().filter(w=>w.type==='n')).slice(0,30).flatMap(formQuestions);
+ const choose=(items,n)=>StudioKnowledge.prioritize(items,state).slice(0,n);
+ // Keep each skill represented while prioritizing mistakes within each pool.
+ adaptivePractice(shuffle([...choose(grammar,4),...choose(vocab,4),...choose(forms,4)]));
+}
+function adaptivePractice(qs){
+ const unique=[...new Map(qs.map(q=>[q.skill+'|'+q.id,q])).values()];
+ if(!unique.length){alert('No exercises available.');return}
+ quiz(StudioKnowledge.prioritize(unique,state).slice(0,12));
+}
+function topicDetail(t){
+ const qs=StudioKnowledge.questions(t,GrammarStudio.chapters);
+ const d=el('dialog','','grammar-dialog topic-dialog');
+ function show(topic){
+  d.replaceChildren();let items=StudioKnowledge.questions(topic,GrammarStudio.chapters);
+  add(d,row(el('h2',topic.title),btn('Schließen',()=>d.close())),note('Study path · '+topic.level),
+   row(btn('Adaptive practice',()=>{d.close();adaptivePractice(items)},'primary'),
+    btn('Flip cards',()=>{d.close();reviewDeck(items.map(q=>({...q,front:q.prompt,back:q.answer,extra:q.hint,color:'grammar-color'})),topic.title)})));
+  const deps=topic.requires.map(id=>topics.find(x=>x.id===id)).filter(Boolean);
+  if(deps.length)add(d,el('h3','Suggested foundations'),row(...deps.map(x=>btn(x.title,()=>show(x)))));
+  const next=topics.filter(x=>x.requires.includes(topic.id));
+  if(next.length)add(d,el('h3','Continue to'),row(...next.map(x=>btn(x.title,()=>show(x)))));
+  add(d,el('h3','Lessons'));
+  items.forEach(q=>{
+   const g=GrammarStudio.chapters.find(x=>x.id===q.id);
+   const panel=el('details');add(panel,el('summary',g.level+' · '+g.title),note(StudioReview.explanations[Number(g.id.slice(5))]||''),el('p',g.rule),el('p',g.example,'st-output'),
+    btn('Practice lesson',()=>{d.close();quiz([q])}));d.append(panel);
+  });
+ }
+ const topics=StudioKnowledge.topics;show(t);
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
 function speakWord(t){
  if(!('speechSynthesis' in window)){alert('Sprachausgabe nicht verfügbar.');return}
@@ -486,8 +542,26 @@ function profileMenu(){
    stopSync();sessionProfile=null;state=blank();stop();chat=[];lastAnswer=lastInput='';page='Start';profileLabel();render();profileMenu()
   },'primary'),btn('Schließen',()=>pd.close())));return;
  }
- profiles().forEach(p=>pc.append(btn(p.name,()=>unlockForm(p),'profile-option')));
+ profiles().forEach(p=>pc.append(row(btn(p.name,()=>unlockForm(p),'profile-option'),btn('Remove from this device',()=>removeLocalProfile(p)))));
  add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Sign in / recover',()=>{accountForm();pc.querySelector('select').value='recover'})));
+}
+function removeLocalProfile(p){
+ pc.replaceChildren();
+ let [label,pass]=field('Profile password','password'),status=note('');
+ add(pc,el('h2','Remove local profile'),note('This removes this browser’s copy and sync credentials. Your private GitHub backup and other devices remain unchanged.'),label,pass,
+ row(btn('Remove local profile',async()=>{
+  try{
+   const current=JSON.parse(localStorage.getItem(PROFILE_PREFIX+p.id));
+   if(!current)throw Error('Profile not found.');
+   await AtlasBackup.decrypt(current.envelope,pass.value);
+   if(!confirm('Remove '+p.name+' from this device?'))return;
+   const remembered=await StudioDevice.recall();if(remembered?.id===p.id)await StudioDevice.forget();
+   localStorage.removeItem(PROFILE_PREFIX+p.id);
+   localStorage.removeItem('deutsch-studio-sync-v1:'+p.id);
+   localStorage.removeItem('deutsch-studio-sync-meta-v1:'+p.id);
+   pass.value='';profileMenu();
+  }catch(e){status.textContent=e.message}
+ }),btn('Zurück',profileMenu)),status);
 }
 function field(label,type){let input=el('input');input.type=type;input.autocomplete=type==='password'?'current-password':'off';return [el('label',label),input]}
 function trustChoice(){

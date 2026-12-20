@@ -41,3 +41,17 @@ On iPhone, open the Pages URL in Safari, tap Share → Add to Home Screen, enabl
 ## Privacy boundary
 
 GitHub Pages is static hosting. It cannot authenticate learning users to a builder-only database. GitHub sync requires a token with repository-wide access, so it is unsuitable for sharing one builder-owned repository with untrusted users. For builder-only cloud storage and automatic user sync, a separately hosted authenticated backend is required. Until then use local profiles and encrypted file exports for a small trusted group.
+
+## Knowledge map and fresh starts
+
+The Knowledge map links the 84 grammar lessons into topic paths with suggested
+foundations. Adaptive practice combines vocabulary, noun forms and grammar,
+prioritizing unresolved mistakes and due cards. Topic flashcards use the same
+review history as the existing practice screens.
+
+Lock the profile to access **Remove from this device** in the profile picker.
+The profile password is required. This removes the local encrypted profile and
+its sync settings only. Remove the corresponding encrypted file from the
+user's private GitHub repository separately if it should also be deleted.
+Git history can retain previous versions. Other devices keep their local copies
+until removed there. Never delete an entire repository to reset a profile.
