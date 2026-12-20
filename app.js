@@ -5,14 +5,6 @@ const DATA=window.STUDIO_DATA;
 const $=id=>document.getElementById(id);
 const dialog=$('studio'),body=$('st-body'),nav=$('st-nav');
 const KEY='deutsch-ai-studio-v1';
-// One-time reset requested for the new profile generation. Never touches other sites.
-const RESET='deutsch-studio-profile-reset-20261220';
-if(!localStorage.getItem(RESET)){
- for(const k of Object.keys(localStorage))if(k===KEY||k.startsWith('deutsch-studio-profile-v1:')||k.startsWith('deutsch-studio-sync-v1:')||k.startsWith('deutsch-studio-sync-meta-v1:'))localStorage.removeItem(k);
- localStorage.setItem(RESET,'done');
- StudioDevice.forget().catch(()=>{});
-}
-
 const blank=()=>({version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}});
 let state=blank(),sessionProfile=null,profileWrites=Promise.resolve(),profileError=false,cloud=null;
 const PROFILE_PREFIX='deutsch-studio-profile-v1:';
@@ -271,8 +263,19 @@ function progress(){
  body.append(card(el('h2','Kartenbewertungen'),row(...[['again','Nochmal'],['hard','Schwer'],['good','Gut'],['easy','Leicht']].map(([r,l])=>el('span',l+' · '+reviews.filter(c=>c.rating===r).length,'review-stat'))),note('Anzahl der Karten nach letzter Bewertung.')));
  skills.forEach(s=>{let e=state.events.filter(x=>x.skill===s),n=e.filter(x=>x.ok).length;body.append(card(el('h2',s),el('div',e.length?Math.round(100*n/e.length)+' %':'—','st-word'),note(n+' von '+e.length+' Versuchen richtig')))});
  let file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
- file.onchange=async()=>{try{let x=JSON.parse(await file.files[0].text());if(!valid(x))throw Error();if(confirm('Studio-Fortschritt ersetzen?')){state=x;save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
- add(body,card(el('h2','Studio sichern'),note('Sichere deinen Fortschritt regelmäßig und importiere ihn auf einem anderen Gerät.'),row(btn('Exportieren',()=>download(state,'deutsch-studio-fortschritt.json')),btn('Importieren',()=>file.click()),file)));
+ file.onchange=async()=>{try{let x=JSON.parse(await file.files[0].text());
+ if(x.format==='deutsch-studio-backup-v1'){
+  let password=prompt('Passwort der Sicherung');if(password===null)return;
+  x=await AtlasBackup.decrypt(x,password);
+ }
+ if(!valid(x))throw Error();if(confirm('Studio-Fortschritt ersetzen?')){state=x;save();render()}}catch(_){alert('Ungültige Studio-Sicherung.')}file.value=''};
+ add(body,card(el('h2','Studio sichern'),note('Verschlüsselte Sicherungen können auf einem anderen Gerät importiert werden. Bewahre das Passwort sicher auf.'),row(btn('Verschlüsselt exportieren',async()=>{
+  try{
+   const password=sessionProfile?.password||prompt('Backup-Passwort (mindestens 6 Zeichen)');
+   if(password===null)return;
+   download(await AtlasBackup.encrypt(state,password),'deutsch-studio-backup.enc.json');
+  }catch(e){alert(e.message)}
+ }),btn('Importieren',()=>file.click()),file)));
  const repo=el('input');repo.type='text';repo.placeholder='Besitzer/privates-backup-repo';repo.autocomplete='off';
  const token=el('input');token.type='password';token.autocomplete='off';token.placeholder='Fine-grained GitHub Token';
  const pass=el('input');pass.type='password';pass.autocomplete='off';pass.placeholder='Mindestens 6 Zeichen';
