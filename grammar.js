@@ -211,8 +211,13 @@ function render(ctx){
   list.replaceChildren();let q=search.value.toLowerCase();
   [...tables.filter(t=>all.checked||t.level===state.level).map(t=>({t,table:true})),...(all.checked?chapters:lessonsFor()).map(t=>({t,table:false}))].filter(({t})=>(t.title+' '+(t.desc||t.rule)).toLowerCase().includes(q)).forEach(({t,table})=>{
    let action=()=>{
-    if(table){let qs=tableQuestions(t);open(t.title,add(el('div','','grammar-content'),note(t.desc),tableView(t),row(btn('Tabelle üben',()=>session(shuffled(qs).slice(0,20),t.title),'primary'),btn('Karteikarten',()=>flashcards(qs,t.title)))))}
-    else open(t.title,add(el('div','','grammar-content'),note('English · '+(StudioReview.english[Number(t.id.slice(5))]||t.title)),el('p',StudioReview.explanations[Number(t.id.slice(5))]||'' ,'translation'),el('p',t.rule),el('p',t.example,'st-output'),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)))));
+    if(table){
+     let qs=tableQuestions(t);
+     open(t.title,add(el('div','','grammar-content'),note(t.desc),tableView(t),row(btn('Tabelle üben',()=>session(shuffled(qs).slice(0,20),t.title),'primary'),btn('Karteikarten',()=>flashcards(qs,t.title)),ctx.aiButton('Grammar table',t.title+' · '+t.desc))));
+    }else{
+     const related=StudioKnowledge.topicIdsForQuestion(toQ(t)).slice(0,2).map(id=>StudioKnowledge.topics.find(x=>x.id===id)).filter(Boolean);
+     open(t.title,add(el('div','','grammar-content'),note('English · '+(StudioReview.english[Number(t.id.slice(5))]||t.title)),el('p',StudioReview.explanations[Number(t.id.slice(5))]||'','translation'),el('p',t.rule),el('p',t.example,'st-output'),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)),ctx.aiButton('Grammar lesson',t.title+' · '+t.rule+' · '+t.example)),related.length?row(...related.map(topic=>btn('Related topic: '+topic.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());ctx.topicDetail(topic)}))):null));
+    }
    };
    let b=btn('',action,'grammar-tile');add(b,el('span',table?'TABELLE':'LEKTION','eyebrow'),el('strong',t.title),note(t.desc||t.rule));list.append(b);
   });

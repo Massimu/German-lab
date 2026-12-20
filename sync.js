@@ -15,6 +15,15 @@ function decision(localHash,baseHash,remoteSha,baseSha){
  if(localChanged)return 'push';
  return 'current';
 }
+function mergeProgress(local,remote){
+ const merged=copy(local),key=e=>e.eventId||JSON.stringify([e.skill,e.id,e.at,e.ok]);
+ merged.events=[...new Map([...remote.events,...local.events].map(e=>[key(e),e])).values()].sort((a,b)=>a.at-b.at).slice(-20000);
+ merged.cards={...remote.cards};for(const [id,c] of Object.entries(local.cards||{})){const other=merged.cards[id];if(!other||(c.last||0)>=(other.last||0))merged.cards[id]=c;}
+ merged.saved={...remote.saved,...local.saved};merged.customWords={...remote.customWords,...local.customWords};
+ merged.mistakes={...remote.mistakes,...local.mistakes};const latest=new Map();for(const e of merged.events)latest.set(e.skill+'|'+e.id,e);
+ for(const [k,e] of latest)if(e.ok)delete merged.mistakes[k];else{const m=merged.mistakes[k];if(!m)merged.mistakes[k]={skill:e.skill,id:e.id,expected:'Review this activity',at:e.at};}
+ merged.aiUses=Math.max(local.aiUses||0,remote.aiUses||0);return merged;
+}
 function create({id,password,getState,valid,apply,onStatus}){
  let config=null,active=true,running=false,again=false,timer=null,interval=null,firstPending=0,status='Nicht eingerichtet',conflict=false;
  const set=(s,c=false)=>{status=s;conflict=c;onStatus(s,c,!!config)};
@@ -40,7 +49,8 @@ function create({id,password,getState,valid,apply,onStatus}){
    const remote=await AtlasBackup.syncRead(config.repo,config.token,password,config.profileId);
    if(!active)return;
    if(remote.state&&!valid(remote.state))throw Error('Ungültiger Fortschritt auf GitHub.');
-   let action=force==='local'?'push':force==='remote'?'pull':decision(hash,m.hash,remote.sha,m.sha);
+   let action=force==='merge'?'merge':force==='local'?'push':force==='remote'?'pull':decision(hash,m.hash,remote.sha,m.sha);
+   if(action==='merge'){if(!remote.state)throw Error('Remote backup missing.');const merged=mergeProgress(snapshot,remote.state);if(!valid(merged))throw Error('Combined progress exceeds the supported profile limits.');if(await digest(getState())!==hash){again=true;return}const saved=await AtlasBackup.syncWrite(config.repo,config.token,password,merged,remote.sha,config.profileId,config.recoveryKey);if(!active)return;if(await digest(getState())!==hash){set('New local changes appeared. Review sync again.',true);return}await apply(merged);baseline(saved.sha,await digest(merged));set('Progress combined and synchronized');return}
    if(action==='conflict'){set('Konflikt · beide Geräte wurden geändert. Bitte auswählen.',true);return}
    if(action==='pull'){
     if(!remote.state){set('Remote-Datei fehlt · bitte Konflikt prüfen.',true);return}
@@ -60,7 +70,7 @@ function create({id,password,getState,valid,apply,onStatus}){
  async function start(){
   try{
    let raw=localStorage.getItem(CONFIG+id);
-   if(raw){config=await AtlasBackup.decrypt(JSON.parse(raw),password);if(active){set('Sync eingerichtet');await run()}}
+   if(raw){const c=await AtlasBackup.decrypt(JSON.parse(raw),password);if(!AtlasBackup.validProfileId(c.profileId)){set('Reconnect your private repository');return}config=c;if(active){set('Sync eingerichtet');await run()}}
    else set('Nicht eingerichtet');
   }catch(e){if(active)set('Sync-Einstellungen konnten nicht entsperrt werden.')}
   if(active)interval=setInterval(()=>run(),300000);
@@ -92,25 +102,10 @@ function create({id,password,getState,valid,apply,onStatus}){
   }
   await store({repo,token,profileId,recoveryKey:remote.recoveryKey||initialRecoveryKey||null});set('Synchronisiert');schedule();
  }
- // Move an older account-wide backup into this profile's folder. Keep the old file.
- async function migrate(){
-  if(!active||!config||config.profileId||running)throw Error('Migration derzeit nicht möglich.');
-  await run();
-  if(!active||!config||conflict)throw Error('Zuerst den Sync-Konflikt lösen.');
-  const c=config,old=await inspect(c.repo,c.token,null);
-  if(!old.state||await digest(old.state)!==await digest(getState()))throw Error('Lokaler und alter GitHub-Stand stimmen nicht überein.');
-  const target=await inspect(c.repo,c.token,id);
-  if(target.sha)throw Error('Dieser Profilordner existiert bereits. Bitte neu verbinden.');
-  if(!active)throw Error('Profil gesperrt.');
-  const saved=await AtlasBackup.syncWrite(c.repo,c.token,password,old.state,null,id);
-  if(!active)throw Error('Profil gesperrt.');
-  await store({...c,profileId:id});baseline(saved.sha,await digest(old.state));
-  set('Profilordner eingerichtet');schedule();
- }
  function disconnect(){clearTimeout(timer);localStorage.removeItem(CONFIG+id);localStorage.removeItem(META+id);config=null;set('Nicht eingerichtet')}
  function close(){active=false;clearTimeout(timer);clearInterval(interval);config=null}
- return {start,schedule,run,inspect,connect,migrate,enableRecovery,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
+ return {start,schedule,run,inspect,connect,enableRecovery,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
 }
-const api={create,decision,digest};
+const api={create,decision,digest,mergeProgress};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioSync=api;
 })(globalThis);

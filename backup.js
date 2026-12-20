@@ -1,4 +1,4 @@
-/* Encrypted, explicit backups. Credentials and passwords never enter localStorage. */
+/* Encrypted progress backups. Tokens are stored only inside encrypted local envelopes. */
 (function(root){
  'use strict';
  const encoder=new TextEncoder(),decoder=new TextDecoder();
@@ -57,37 +57,12 @@
  }
  const validProfileId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
  function userFile(id,profileId){
-  if(profileId==null)return '/contents/users/'+id+'/progress.enc.json';
   if(!validProfileId(profileId))throw Error('Ungültige Profil-ID.');
   return '/contents/users/'+id+'/profiles/'+profileId.toLowerCase()+'/progress.enc.json';
  }
  async function existing(repo,token,branch,file){
   return request('/repos/'+repo+file+'?ref='+encodeURIComponent(branch),token,{allowMissing:true});
  }
- async function push(repo,token,password,state,profileId){
-  repo=normalizeRepo(repo);
-  const info=await repoInfo(repo,token),user=await userInfo(token),file=userFile(user.id,profileId);
-  const old=await existing(repo,token,info.default_branch,file);
-  const envelope=await encrypt(state,password);
-  const content=b64(encoder.encode(JSON.stringify(envelope)));
-  const body={message:'Update encrypted learning backup',content,branch:info.default_branch};
-  if(old){if(old.type!=='file'||!old.sha)throw Error('Backup-Pfad ist keine Datei.');body.sha=old.sha}
-  await request('/repos/'+repo+file,token,{method:'PUT',body:JSON.stringify(body)});
-  return user;
- }
- async function readBackup(repo,token,password,legacy=false,profileId){
-  repo=normalizeRepo(repo);
-  const info=await repoInfo(repo,token),user=await userInfo(token);
-  const file=legacy?'/contents/backups/progress.enc.json':userFile(user.id,profileId);
-  const f=await existing(repo,token,info.default_branch,file);
-  if(!f||f.type!=='file')throw Error('Kein Backup gefunden.');
-  let content=f.content;
-  if(!content||f.encoding!=='base64'){const blob=await request('/repos/'+repo+'/git/blobs/'+f.sha,token);content=blob.content}
-  return decrypt(JSON.parse(decoder.decode(bytes(content.replace(/\s/g,'')))),password);
- }
- const pull=(repo,token,password,profileId)=>readBackup(repo,token,password,false,profileId);
- // Legacy backups are read only after an explicit user choice.
- const pullLegacy=(repo,token,password)=>readBackup(repo,token,password,true);
  // Conditional sync uses GitHub's blob SHA to prevent overwriting concurrent edits.
  async function syncRead(repo,token,password,profileId,recovery=false){
   repo=normalizeRepo(repo);
@@ -126,6 +101,6 @@
   if(items&&!Array.isArray(items))throw Error('Invalid profile directory.');
   return (items||[]).filter(x=>x.type==='dir'&&validProfileId(x.name)).map(x=>x.name);
  }
- const api={normalizeRepo,listProfiles,encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite,validProfileId};
+ const api={normalizeRepo,listProfiles,encrypt,decrypt,userInfo,syncRead,syncWrite,validProfileId};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -29,7 +29,7 @@ test('encrypted backup roundtrip and wrong password',async()=>{
 test('public backup repositories are rejected',async()=>{
  const original=global.fetch;
  global.fetch=async()=>({ok:true,status:200,json:async()=>({private:false,default_branch:'main'})});
- try{await assert.rejects(backup.push('owner/public','token','long enough test password',{}),/private/)}
+ try{await assert.rejects(backup.syncWrite('owner/public','token','long enough test password',{},null,'11111111-1111-4111-8111-111111111111'),/private/)}
  finally{global.fetch=original}
 });
 test('interactive grammar covers all levels and has valid paradigms',()=>{
@@ -120,7 +120,7 @@ test('encrypted sync uses private per-user paths and detects divergent devices',
  }
 });
 test('knowledge graph covers lessons and has valid prerequisite links',()=>{
- require('./grammar.js');globalThis.GrammarStudio.chapters.push(...require('./extra-grammar.js'));const k=require('./knowledge.js'),chapters=globalThis.GrammarStudio.chapters;
+ require('./grammar.js');globalThis.GrammarStudio.chapters.push(...require('./extra-grammar.js'),...require('./advanced-grammar.js'));const k=require('./knowledge.js'),chapters=globalThis.GrammarStudio.chapters;
  const ids=new Set(k.topics.map(t=>t.id)),covered=new Set();
  assert.equal(ids.size,k.topics.length);
  for(const t of k.topics){
@@ -178,15 +178,11 @@ test('full dictionary supports sense search and stable private deck entries',()=
  assert.ok(!d.validWord({...w,id:'dict:tampered'}));
  assert.equal(d.search(index,'').length,0);
 });
-test('current shell uses only release-qualified JavaScript and CSS; update link has the same shell',()=>{
- const html=fs.readFileSync(__dirname+'/index.html','utf8'),sw=fs.readFileSync(__dirname+'/sw.js','utf8');
- const release=JSON.parse(fs.readFileSync(__dirname+'/release.json','utf8'));
- assert.equal(release.version,'v18');assert.equal(release.minimumPasswordLength,6);assert.equal(release.privateRepoRequired,true);
- assert.equal(html,fs.readFileSync(__dirname+'/'+release.entry,'utf8'));
- for(const match of html.matchAll(/(?:src|href)="(\.\/[^"?]+\.(?:js|css))\?release=(v\d+)"/g))assert.equal(match[2],release.version);
- assert.ok(!/(?:src|href)="\.\/[^"?]+\.(?:js|css)"/.test(html));
- assert.match(sw,/cache:'reload'/);assert.match(sw,/const VERSION='v18'/);
- assert.match(fs.readFileSync(__dirname+'/app.js','utf8'),/Password \(at least 6 characters\)/);
+test('shell uses content-addressed assets and no numbered release page',()=>{
+ const html=fs.readFileSync(__dirname+'/index.html','utf8'),sw=fs.readFileSync(__dirname+'/sw.js','utf8');const fp=JSON.parse(fs.readFileSync(__dirname+'/deployment.json','utf8')).fingerprint;
+ const crypto=require('node:crypto');assert.match(fp,/^[a-f0-9]{64}$/);assert.ok(html.includes(fp)&&sw.includes(fp));assert.ok(!fs.existsSync(__dirname+'/release-18.html'));
+ for(const m of html.matchAll(/(?:src|href)="(\.\/[^"?]+\.(?:js|css))\?asset=([a-f0-9]+)"/g))assert.equal(m[2],crypto.createHash('sha256').update(fs.readFileSync(__dirname+'/'+m[1])).digest('hex').slice(0,20));
+ assert.ok(!/(?:src|href)="\.\/[^"?]+\.(?:js|css)"/.test(html));assert.match(sw,/cache:'reload'/);assert.match(fs.readFileSync(__dirname+'/app.js','utf8'),/Password \(at least 6 characters\)/);
 });
 test('private repository URL normalization accepts path and full GitHub URL only',()=>{
  assert.equal(backup.normalizeRepo('https://github.com/me/my-private.git'),'me/my-private');
@@ -199,4 +195,27 @@ test('original workbook covers six levels with stable tracked questions and vali
 });
 test('category filters distinguish grammatical word types and noun genders',()=>{
  const {matchesCategory}=require('./learning.js');assert.ok(matchesCategory({type:'n',article:'der'},'der'));assert.ok(!matchesCategory({type:'n',article:'das'},'der'));assert.ok(matchesCategory({type:'vblex'},'vblex'));assert.ok(matchesCategory({type:'num'},'other'));
+});
+
+test('expanded curriculum covers 48 new grammar lessons across six levels and linked domains',()=>{
+ const a=require('./advanced-grammar.js'),k=require('./knowledge.js');assert.equal(a.length,48);
+ for(const level of data.levels)assert.equal(a.filter(g=>g.level===level).length,8);
+ for(const g of a){assert.ok(g.answer&&g.gap.includes('___')&&g.english&&g.rule&&g.example);assert.ok(k.topicIdsForQuestion({id:g.id}).includes(g.topic))}
+});
+test('knowledge mastery uses recent history and weak topics are ranked',()=>{
+ const k=require('./knowledge.js'),q={skill:'Grammatik',id:'gram:0'};
+ const s={level:'A1',events:[{...q,ok:true,at:1},{...q,ok:false,at:2}],mistakes:{'Grammatik|gram:0':{at:2}},cards:{}};
+ const m=k.mastery([q],s);assert.equal(m.covered,1);assert.equal(m.accuracy,33);assert.equal(m.weak,1);
+ assert.equal(k.recommendedTopics(GrammarStudio.chapters,s)[0].topic.id,'sentences');
+ assert.ok(k.linkedTopics('travel').some(t=>t.id==='prepositions'));
+ const context=k.tutorContext({level:'A1',topic:'cases',material:'dem Mann',state:{mistakes:{},token:'secret'},resolve:()=>null});assert.ok(context.includes('dem Mann'));assert.ok(!context.includes('secret'));
+});
+test('full reference can be browsed and filtered without entering a search',()=>{
+ const d=require('./dictionary.js'),idx=d.index([['Haus','n','das',['house']],['Mann','n','der',['man']],['gehen','vblex','',['go']]]);
+ assert.equal(d.browse(idx).total,3);assert.equal(d.browse(idx,{category:'das'}).items[0].de,'Haus');assert.equal(d.browse(idx,{offset:1,limit:1}).items.length,1);assert.equal(d.browse(idx,{query:'house'}).items[0].de,'Haus');
+});
+test('combining device learning histories preserves independent events and most recent review',()=>{
+ const {mergeProgress}=require('./sync.js'),a={version:1,level:'A1',cards:{x:{due:5,days:2,last:3}},events:[{eventId:'a',skill:'Wort',id:'x',ok:false,at:1}],saved:{x:true},mistakes:{'Wort|x':{expected:'x',at:1}}};
+ const b={version:1,level:'B1',cards:{x:{due:8,days:3,last:4}},events:[{eventId:'b',skill:'Wort',id:'x',ok:true,at:2}],saved:{y:true},mistakes:{}};
+ const m=mergeProgress(a,b);assert.equal(m.events.length,2);assert.equal(m.cards.x.last,4);assert.deepEqual(m.saved,{x:true,y:true});assert.equal(m.level,'A1');assert.equal(m.mistakes['Wort|x'],undefined);
 });

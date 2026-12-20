@@ -54,7 +54,6 @@ input:not([type=checkbox]),select,textarea{width:100%;border:1px solid #d5cfe3;b
 
 progress{width:100%;height:12px;accent-color:#6744d9;border:0;border-radius:20px;overflow:hidden}
 /* Visible release verification and comfortable mobile onboarding. */
-#release-label,.release-indicator{color:var(--accent);font-weight:750;font-size:.78rem}
 .update-banner{display:block;width:100%;margin:8px 0;background:#39216e;color:#fff;text-align:center;border:0}
 .account-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .account-steps button{font-size:.9rem}.account-steps .selected{background:var(--accent);color:white;border-color:var(--accent)}
@@ -62,3 +61,22 @@ progress{width:100%;height:12px;accent-color:#6744d9;border:0;border-radius:20px
 .account-help{background:#f4f1fc;border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}.account-help summary{cursor:pointer;font-weight:650}
 .account-help ol{padding-left:22px;margin-bottom:0}.account-help li{margin:8px 0}.account-help a{color:var(--accent);font-weight:650}
 .workbook-card{border-left:4px solid var(--accent);display:grid;gap:8px}.workbook-count{font-size:.85rem;color:var(--muted)}
+/* Modern learning workspace — responsive and touch-first. */
+:root{--bg:#f4f6fb;--ink:#172038;--muted:#637086;--line:#e1e6f0;--accent:#5d42ce;--soft:#efedff;--radius:20px}
+body{background:radial-gradient(ellipse at 95% 0%,#e6ecff,transparent 380px),var(--bg)}
+.st-top{gap:16px;padding:24px 0 16px}.brand-mark{background:linear-gradient(150deg,#6e52ed,#4430a8);box-shadow:0 10px 24px #5d42ce30}
+.st-nav{position:sticky;top:0;z-index:3;backdrop-filter:blur(16px);background:#e8ecf7ef;border:1px solid #dfe4f1;box-shadow:0 4px 14px #3342690b}
+.st-nav .selected{color:#4b32b1!important;background:#fff;box-shadow:0 2px 6px #33426915}
+.st-hero{background:radial-gradient(ellipse at 100% 0%,#328394,transparent 48%),linear-gradient(130deg,#172d4a,#34416e 65%,#253663);border-radius:26px;box-shadow:0 14px 34px #162b4626}
+.st-hero .primary{background:#d3fbec;color:#153b39;border-color:#d3fbec}.primary{background:var(--accent);border-color:var(--accent)}
+.card{box-shadow:0 3px 12px #20345b07;border-color:#e0e5ef}.card h2{letter-spacing:-.025em}
+.grammar-tile{background:linear-gradient(140deg,#fff,#f8f6ff);border-color:#e1dcef;box-shadow:0 3px 10px #35325207;transition:transform .18s,box-shadow .18s}
+.grammar-tile:hover{transform:translateY(-2px);box-shadow:0 7px 18px #504e8b14}.topic-tile{background:linear-gradient(132deg,#fff,#eef2ff);border-color:#dbe0f6}
+.grammar-tile .eyebrow{color:#5d42ce}.topic-track{background:#e2e8f4}.topic-track span{background:linear-gradient(90deg,#6d52e9,#31a48f)}
+.ai-action{color:#4b32a9;background:#f0edff;border-color:#dcd4fb;font-size:.88rem}.ai-action:hover{background:#e4ddff}.ai-indicator[data-state=ready]{background:#daf6e7;color:#186a4a;border-color:#a9dfbf}.ai-indicator[data-state=loading]{background:#fff0d4;color:#754914}
+.reading-color{--face:#e0f0fb;--edge:#8dbddc;--deep:#25526b}.listening-color{--face:#e2f7ec;--edge:#87c7a6;--deep:#24664a}
+.dictionary-dialog{width:min(720px,calc(100% - 24px))}.dictionary-dialog .card{padding:14px}.dictionary-dialog .word-open{text-align:left;overflow-wrap:anywhere;white-space:normal}
+#profile-dialog{width:min(500px,calc(100% - 24px));border-radius:26px}.account-field label{color:#29334a}.account-help{background:#f1f3fc}.account-field input{min-height:48px}
+.header-actions{justify-content:flex-end}.header-actions button{border-radius:12px;padding:.55rem .8rem}
+@media(max-width:600px){#studio{padding:0 14px 40px}.st-top{padding:16px 0 12px;gap:8px}.header-actions{width:100%;justify-content:flex-start}.header-actions button{flex:1;font-size:.8rem;white-space:nowrap}.st-nav{top:0;margin:0 -3px;border-radius:14px}.st-nav button{min-height:42px;padding:10px 12px}.st-hero{padding:22px}.grammar-grid{gap:10px}.grammar-tile{min-height:104px}.card{padding:16px}.st-row>select{min-width:0;max-width:100%}.flip-text{font-size:clamp(1.05rem,3.8vw,1.7rem)}.flip-face{padding:18px}.flip-inner,.flip-face{min-height:230px}}
+@media(prefers-reduced-motion:reduce){.grammar-tile{transition:none}.grammar-tile:hover{transform:none}}

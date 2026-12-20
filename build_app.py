@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Generate immutable content fingerprints for the static PWA cache.
+No manually maintained release number; the normal Pages URL never changes.
+Run after changes to app files, before committing to main."""
+import hashlib,json,re
+from pathlib import Path
+root=Path(__file__).resolve().parent
+assets=['style.css','boot.js','app.js','ai-worker.js','backup.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','lexicon.js','review.js','device.js','ui-en.js','sync.js','workbook.js','manifest.webmanifest','assets/icon.svg','LICENSE','data/studio.json','sources/apertium-eng-deu.eng-deu.dix']
+def sha(b):return hashlib.sha256(b).hexdigest()
+files={f'./{p}':sha((root/p).read_bytes())[:20] for p in assets}
+html=(root/'index.html').read_text()
+html=re.sub(r'(["\'])(\./[^"\'?]+)\?asset=[a-f0-9]+\1',lambda m:m[1]+m[2]+m[1],html)
+html=re.sub(r'<script id="studio-assets">.*?</script>','<script id="studio-assets">/* generated asset map */</script>',html,flags=re.S)
+sw=(root/'sw.js').read_text()
+base_sw=re.sub(r'/\* BUILD ASSETS START \*/.*?/\* BUILD ASSETS END \*/','/* BUILD ASSETS START */\n/* BUILD ASSETS END */',sw,flags=re.S)
+fingerprint=sha(json.dumps(files,sort_keys=True).encode()+html.encode()+base_sw.encode())
+script='window.StudioAssets=(()=>{const files='+json.dumps(files,separators=(',',':'))+';return Object.freeze({fingerprint:'+json.dumps(fingerprint)+',asset:path=>{const u=new URL(path,document.baseURI);if(files[path])u.searchParams.set("asset",files[path]);return u.href}})})();'
+html=html.replace('/* generated asset map */',script)
+html=re.sub(r'((?:src|href)="(\./[^"?]+))"',lambda m:m[1]+('?asset='+files[m[2]] if m[2] in files else '')+'"',html)
+(root/'index.html').write_text(html)
+sw=re.sub(r'/\* BUILD ASSETS START \*/.*?/\* BUILD ASSETS END \*/','/* BUILD ASSETS START */\nconst FINGERPRINT='+json.dumps(fingerprint)+';\nconst ASSETS='+json.dumps(files,separators=(',',':'))+';\n/* BUILD ASSETS END */',sw,flags=re.S)
+(root/'sw.js').write_text(sw)
+(root/'deployment.json').write_text(json.dumps({'fingerprint':fingerprint},separators=(',',':'))+'\n')

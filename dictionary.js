@@ -35,7 +35,7 @@ function index(rows){
  if(!Array.isArray(rows))throw Error('Invalid dictionary');
  return rows.filter(r=>Array.isArray(r)&&typeof r[0]==='string'&&types[r[1]]&&Array.isArray(r[3])&&r[3].length)
   .map(([de,type,article,senses])=>({de,type:types[type],article:article||'',senses,
-   search:normalize(de+' '+article+' '+senses.join(' '))}));
+   search:normalize(de+' '+article+' '+senses.join(' '))})).sort((a,b)=>collator.compare(a.de,b.de));
 }
 function search(index,query,limit=60){
  const q=normalize(query);if(q.length<2)return [];
@@ -48,6 +48,18 @@ function search(index,query,limit=60){
  }
  return [...exact,...prefix,...other].slice(0,limit);
 }
+const collator=new Intl.Collator('de',{sensitivity:'base'});
+function browse(index,{query='',category='',offset=0,limit=60}={}){
+ const q=normalize(query),exact=[],prefix=[],other=[];
+ for(const w of index){
+  if(category&&(['der','die','das'].includes(category)?w.article!==category:w.type!==category))continue;
+  const de=normalize(w.de);
+  if(!q||de===q)exact.push(w);
+  else if(de.startsWith(q))prefix.push(w);
+  else if(w.search.includes(q))other.push(w);
+ }
+ const result=[...exact,...prefix,...other];return {total:result.length,items:result.slice(offset,offset+limit)};
+}
 function studyWord(entry){
  const id='dict:'+encodeURIComponent(JSON.stringify([entry.de,entry.type,entry.article]));
  return {id,de:entry.de,type:entry.type,article:entry.article,en:entry.senses.join('; '),level:'Reference'};
@@ -58,6 +70,6 @@ function validWord(w){
   Object.values(types).includes(w.type)&&['','der','die','das'].includes(w.article)&&w.level==='Reference'&&
   w.id==='dict:'+encodeURIComponent(JSON.stringify([w.de,w.type,w.article]));
 }
-const api={parseSource,index,search,studyWord,validWord};
+const api={parseSource,index,search,browse,studyWord,validWord};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioDictionary=api;
 })(globalThis);

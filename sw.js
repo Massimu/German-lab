@@ -1,17 +1,16 @@
-/* Increment VERSION on every release that changes cached files. */
-const VERSION='v18';
-const PREFIX='deutsch-studio:'+new URL(self.registration.scope).pathname+':';
-const CACHE=PREFIX+VERSION;
+/* Offline shell. The build tool derives fingerprints from actual file bytes. */
 const BASE=new URL(self.registration.scope);
-const SHELL=['./','./index.html','./release-18.html'];
-const ASSETS=['./release.js','./style.css','./boot.js','./app.js','./ai-worker.js','./backup.js','./grammar.js','./extra-grammar.js','./sources/apertium-eng-deu.eng-deu.dix','./knowledge.js','./learning.js','./dictionary.js','./lexicon.js','./review.js','./device.js','./ui-en.js','./sync.js','./workbook.js','./manifest.webmanifest','./assets/icon.svg','./LICENSE','./data/studio.json'];
-const assetURL=p=>{const url=new URL(p,BASE);url.searchParams.set('release',VERSION);return url.href};
-const FILES=[...SHELL.map(p=>new URL(p,BASE).href),...ASSETS.map(assetURL),new URL('./assets/icon.svg',BASE).href];
-// Reload from HTTP origin, rather than copying the browser's stale cache.
+const PREFIX='deutsch-studio:'+BASE.pathname+':';
+/* BUILD ASSETS START */
+const FINGERPRINT="8abb8d47d5820501803fbb41aa7fbf14d3413a1465468fc45b1cd658bfcd01ef";
+const ASSETS={"./style.css":"d49b67b0d1fb1e14f323","./boot.js":"851f368b01826a593a8f","./app.js":"267b65e9cf978362a476","./ai-worker.js":"3284a93dab44994e8b2f","./backup.js":"533197cc0fa335f4144b","./grammar.js":"823ff10a28471f5cb4bd","./extra-grammar.js":"c524fbb0afee78e49a7e","./advanced-grammar.js":"169b25edb4d4aa709f0a","./knowledge.js":"9bdf5d117fb7aecaec7d","./learning.js":"4a32a708fb689294e180","./dictionary.js":"dc8c4920aebb06f7429c","./lexicon.js":"47b2a242f102213a83d4","./review.js":"3b9d2798ee1009cac9c2","./device.js":"7b6c87e2e8a8dbc4e18d","./ui-en.js":"fc8ed2dbde926c93c888","./sync.js":"022786e12e95deb499a3","./workbook.js":"d13ab5ac867e8bb16854","./manifest.webmanifest":"fbe89acd8905d081b293","./assets/icon.svg":"55306d58033e9b99ee4f","./LICENSE":"0ae0485a5bd37a63e636","./data/studio.json":"fc29bb77a4a192928d79","./sources/apertium-eng-deu.eng-deu.dix":"13183a4cb4d437208961"};
+/* BUILD ASSETS END */
+const CACHE=PREFIX+'shell-'+FINGERPRINT;
+const assetURL=p=>{const url=new URL(p,BASE);url.searchParams.set('asset',ASSETS[p]);return url.href};
+const FILES=[new URL('./',BASE).href,new URL('./index.html',BASE).href,...Object.keys(ASSETS).map(assetURL),new URL('./assets/icon.svg',BASE).href];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
-// Keep AI runtime and model caches across app releases. Never touch IndexedDB
-// or localStorage, and don't touch another app's caches on this origin.
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE&&/^v\d+$/.test(k.slice(PREFIX.length))).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+// Only app-owned shell caches are cleaned up. Preserve local models and profile data.
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE&&k!==PREFIX+'ai-wasm-v1').map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
  const r=e.request;
  // AI assets are fetched only on explicit start, pinned and verified before caching.
@@ -36,12 +35,11 @@ self.addEventListener('fetch',e=>{
  }
  if(r.method!=='GET'||new URL(r.url).origin!==self.location.origin)return;
  const url=new URL(r.url);
- if(url.pathname===new URL('./release.json',BASE).pathname){e.respondWith(fetch(r,{cache:'no-store'}));return}
+ if(url.pathname===new URL('./deployment.json',BASE).pathname){e.respondWith(fetch(r,{cache:'no-store'}));return}
  if(r.mode==='navigate'){
   e.respondWith(fetch(r,{cache:'reload'}).then(response=>{if(response.ok)return response;throw Error('Navigation unavailable')}).catch(()=>caches.open(CACHE).then(c=>c.match(new URL('./index.html',BASE).href))));return;
  }
- // New HTML requests release-qualified assets, so they cannot be fulfilled
- // by a legacy worker's unversioned cache. Unversioned URLs stay network-first.
- if(url.searchParams.get('release')===VERSION){e.respondWith(caches.open(CACHE).then(c=>c.match(r)).then(v=>v||fetch(r,{cache:'reload'})));return}
+ // Fingerprinted assets cannot accidentally be served from an obsolete shell.
+ if(url.searchParams.has('asset')){e.respondWith(caches.open(CACHE).then(c=>c.match(r)).then(v=>v||fetch(r,{cache:'reload'})));return}
  e.respondWith(fetch(r,{cache:'reload'}).catch(()=>caches.open(CACHE).then(c=>c.match(r)).then(v=>v||Response.error())));
 });

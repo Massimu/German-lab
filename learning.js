@@ -54,7 +54,23 @@ const themes=[
  ['health','Health and wellbeing','Gesundheit Arzt Ärztin Krankenhaus Apotheke Krankheit Schmerz Schmerzen Körper Schlaf Bewegung Hilfe Termin Medikament'],
  ['nature','Nature and environment','Natur Wetter Regen Schnee Sonne Wind Luft Baum Wald Wasser Umwelt Klima Energie Temperatur Entwicklung'],
  ['society','Society and ideas','Gesellschaft Politik Bildung Forschung Wissenschaft Gesetz Recht Freiheit Verantwortung Entscheidung Meinung Zusammenhang Entwicklung Bedeutung'],
- ['communication','Communication and language','Sprache Wort Satz Frage Antwort Gespräch erklären verstehen sprechen schreiben lesen hören Meinung Nachricht Beispiel']
+ ['communication','Communication and language','Sprache Wort Satz Frage Antwort Gespräch erklären verstehen sprechen schreiben lesen hören Meinung Nachricht Beispiel'],
+ ['family','Family and relationships','Familie Mutter Vater Schwester Bruder Tochter Sohn Eltern Kind Großmutter Großvater Ehe Freund Freundin Partner Hochzeit Beziehung Besuch'],
+ ['shopping','Shopping and money','Laden Geschäft Markt Preis Rabatt Geld Kasse Rechnung kaufen bezahlen verkaufen bestellen Größe Kleidung Schuh Angebot Kunde'],
+ ['time','Time and scheduling','Zeit Uhr Minute Stunde Tag Woche Monat Jahr Morgen Abend Nacht Termin Kalender heute morgen gestern bald später früher warten'],
+ ['education','Education and training','Schule Universität Lehrer Lehrerin Schüler Student Studium Unterricht Kurs Prüfung Wissen Note lernen üben Aufgabe Hausaufgabe Abschluss'],
+ ['technology','Technology and computing','Computer Telefon Internet Datei Programm Software Gerät Bildschirm Tastatur Nachricht Passwort Netzwerk Daten Anwendung speichern Verbindung'],
+ ['science','Science and research','Forschung Wissenschaft Experiment Modell Theorie Messung Ergebnis Analyse Daten Methode Physik Ursache Wirkung Statistik Hypothese Erkenntnis'],
+ ['politics','Politics and elections','Politik Regierung Parlament Wahl Partei Staat Gesetz Öffentlichkeit Demokratie Abstimmung Mehrheit Bürger Gesellschaft Entscheidung'],
+ ['finance','Finance and economy','Wirtschaft Einkommen Gehalt Geld Bank Konto Steuer Kosten Preis Budget Kredit Zins Zahlung Vertrag Versicherung Investition'],
+ ['feelings','Feelings and opinions','Gefühl Freude Angst Hoffnung Sorge Trauer Glück Meinung Interesse Vertrauen zufrieden müde ruhig traurig wütend angenehm'],
+ ['housing','Housing and neighbourhood','Wohnung Haus Garten Terrasse Balkon Nachbar Miete Vermieter Eingang Treppe Aufzug Keller Zimmer Bad Straße Schlüssel'],
+ ['culture','Culture and arts','Kultur Kunst Musik Film Theater Kino Museum Konzert Buch Roman Geschichte Sprache Literatur Veranstaltung Ausstellung'],
+ ['media','Media and information','Zeitung Nachricht Bericht Artikel Interview Fernsehen Radio Internet Quelle Information Meinung Presse Meldung Gespräch'],
+ ['law','Law and administration','Gesetz Recht Pflicht Antrag Erlaubnis Vertrag Behörde Amt Frist Formular Unterschrift Dokument Bescheid Regel Verfahren'],
+ ['environment','Climate and sustainability','Klima Umwelt Energie Abfall Müll Wasser Luft Strom Verbrauch Recycling Verkehr Temperatur Zukunft Schutz Ressource Emission'],
+ ['sports','Sport and recreation','Sport Spiel Mannschaft Training Bewegung laufen schwimmen Fahrrad Fußball Fitness Wettbewerb Sieg Freizeit Kraft Ziel'],
+ ['public','Public services and directions','Rathaus Amt Polizei Feuerwehr Post Krankenhaus Bank Bahnhof Haltestelle Straße Weg Platz Kreuzung Richtung Hilfe Auskunft']
 ].map(([id,title,words])=>({id,title,words:words.split(' ')}));
 function themeWords(theme,words){
  const index=new Map(words.map(w=>[w.de,w]));
