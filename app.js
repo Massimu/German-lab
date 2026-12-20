@@ -402,6 +402,16 @@ function syncPanel(){
   content.replaceChildren();let status=note(syncStatus);status.id='sync-detail-status';status.setAttribute('role','status');
   add(content,status,note('Fortschritt wird verschlüsselt unter users/GitHub-ID/profiles/Profil-ID/progress.enc.json gespeichert. Sync läuft beim geöffneten, entsperrten Profil und mit Internet.'));
   if(cloud?.configured){
+   let recoveryStatus=note('');
+   add(content,btn(cloud.recoveryKey?'Show recovery key':'Enable password recovery',async()=>{
+    try{
+     if(!cloud.recoveryKey&&!confirm('Create a recovery key? Save it somewhere safe; it can decrypt your progress.'))return;
+     let key=cloud.recoveryKey||await cloud.enableRecovery();
+     let box=el('input');box.value=key;box.readOnly=true;box.setAttribute('aria-label','Recovery key');
+     recoveryStatus.replaceChildren(el('strong','Save this recovery key securely. It grants access to your progress.'),box);
+    }catch(e){recoveryStatus.textContent=e.message}
+   }),recoveryStatus);
+
    if(cloud.profileId){
     let id=el('input');id.value=cloud.profileId;id.readOnly=true;id.setAttribute('aria-label','GitHub Profil-ID');
     add(content,el('label','Profil-ID für weitere Geräte'),id,note('Auf einem anderen Gerät dieselbe Profil-ID beim Verbinden eingeben.'));
@@ -498,6 +508,7 @@ function accountForm(){
  let [rl,repo]=field('Private GitHub repository','text');repo.placeholder='owner/repository';
  let [tl,token]=field('GitHub fine-grained token','password');
  let [il,pid]=field('Existing profile ID (optional)','text');
+ let [kl,recovery]=field('Recovery key (optional, if password forgotten)','password');
  let mode=el('select');for(const [v,t] of [['register','Create account'],['recover','Sign in / recover']]){let o=el('option',t);o.value=v;mode.append(o)}
  let status=note('');status.setAttribute('role','status');
  let submit=btn('Continue',async()=>{
@@ -514,7 +525,15 @@ function accountForm(){
     else if(ids.length>1)throw Error('Multiple profiles found. Enter the profile ID from your other device: '+ids.join(', '));
     else remoteId=null; // older account-wide backup
    }else remoteId=crypto.randomUUID();
-   let remote=await AtlasBackup.syncRead(r,t,pw,remoteId);
+   let remote;
+   if(mode.value==='recover'&&recovery.value.trim()){
+    let key=recovery.value.trim();
+    remote=await AtlasBackup.syncRead(r,t,key,remoteId,true);
+    if(!remote.state||!valid(remote.state))throw Error('Recovery failed.');
+    if(!confirm('Set this new password for the GitHub backup?'))return;
+    await AtlasBackup.syncWrite(r,t,pw,remote.state,remote.sha,remoteId,key);
+    remote=await AtlasBackup.syncRead(r,t,pw,remoteId);
+   }else remote=await AtlasBackup.syncRead(r,t,pw,remoteId);
    if(mode.value==='recover'&&!remote.state)throw Error('No backup found for this account.');
    if(mode.value==='register'&&remote.state)throw Error('Profile already exists.');
    let x=remote.state||blank();if(!valid(x))throw Error('Invalid learning data.');
@@ -529,23 +548,13 @@ function accountForm(){
   finally{submit.disabled=false}
  },'primary');
  add(pc,el('h2','Account setup'),note('Connect your own private repository once on each device. Use a fine-grained token limited to that repository with Contents read/write permission. Your token is stored encrypted on this device.'),
- mode,nl,name,pl,pass,rl,repo,tl,token,il,pid,submit,status,btn('Back',profileMenu));
+ mode,nl,name,pl,pass,rl,repo,tl,token,il,pid,kl,recovery,submit,status,btn('Back',profileMenu));
 }
 function profileForm(){accountForm()}
 pb.onclick=()=>{profileMenu();pd.showModal()};
 pd.addEventListener('cancel',e=>{if(!sessionProfile)e.preventDefault()});
 window.flushStudioProfile=async()=>{await profileWrites;return !profileError};
 async function initializeProfiles(){
- const resetKey='deutsch-studio-account-migration-v12';
- if(!localStorage.getItem(resetKey)){
-  if(profiles().length||localStorage.getItem(KEY)){
-   if(confirm('Reset local Deutsch Studio profiles on this device? Unsynced progress will be lost. Private GitHub backups are preserved.')){
-    for(const k of Object.keys(localStorage))if(k===KEY||k.startsWith(PROFILE_PREFIX)||k.startsWith('deutsch-studio-sync-v1:')||k.startsWith('deutsch-studio-sync-meta-v1:'))localStorage.removeItem(k);
-    await StudioDevice.forget().catch(()=>{});state=blank();
-   }
-  }
-  localStorage.setItem(resetKey,'done');
- }
 
  syncLabel(syncStatus,false,false);profileLabel();
  const list=profiles();
