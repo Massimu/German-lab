@@ -100,6 +100,12 @@
   if(!result.content?.sha)throw Error('GitHub hat keine Datei-ID zurückgegeben.');
   return {user,sha:result.content.sha};
  }
- const api={encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite,validProfileId};
+ async function listProfiles(repo,token){
+  await repoInfo(repo,token);const user=await userInfo(token);
+  const items=await request('/repos/'+repo+'/contents/users/'+user.id+'/profiles',token,{allowMissing:true});
+  if(items&&!Array.isArray(items))throw Error('Invalid profile directory.');
+  return (items||[]).filter(x=>x.type==='dir'&&validProfileId(x.name)).map(x=>x.name);
+ }
+ const api={listProfiles,encrypt,decrypt,push,pull,pullLegacy,userInfo,syncRead,syncWrite,validProfileId};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.AtlasBackup=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
