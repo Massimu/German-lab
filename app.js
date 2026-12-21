@@ -805,15 +805,18 @@ function progress(){
 function download(x,name){let url=URL.createObjectURL(new Blob([JSON.stringify(x)],{type:'application/json'}));let a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 // Model selection and cache inventory are device-local. Reloading only destroys
 // the worker's RAM, not the cached model. Never label cached startup a download.
-let aiJob=null,aiSequence=0,aiModel='small',aiCached=null,cacheCheck=null;
+let aiJob=null,aiSequence=0,aiModel='small',aiCached=null,cacheCheck=null,aiRepairModel=null;
 try{const remembered=localStorage.getItem('deutsch-studio-ai-model-choice');if(StudioTutor.MODELS[remembered])aiModel=remembered}catch(_){}
 const aiCacheName=()=> 'deutsch-studio-ai-model-v1:'+new URL('./',location.href).pathname;
 async function inspectModelCache(model=aiModel){
  try{
   if(!('caches' in window))return {ready:false,missing:['Browser cache unavailable']};
   const names=await caches.keys(),modelName=aiCacheName(),runtimeName='deutsch-studio:'+new URL('./',location.href).pathname+':ai-wasm-v1';
-  const mk=names.includes(modelName)?await (await caches.open(modelName)).keys():[],rk=names.includes(runtimeName)?await (await caches.open(runtimeName)).keys():[];
-  return StudioTutor.cacheInventory(mk,model,rk);
+  const mk=[];for(const name of [modelName,StudioTutor.LEGACY_MODEL_CACHE])if(names.includes(name))mk.push(...await (await caches.open(name)).keys());
+  const rk=names.includes(runtimeName)?await (await caches.open(runtimeName)).keys():[];
+  const info=StudioTutor.cacheInventory(mk,model,rk);
+  if(aiRepairModel===model&&info.ready)return {ready:false,missing:['A saved file could not be read; repair is required']};
+  return info;
  }catch(_){return {ready:false,missing:['Could not inspect browser cache']}}
 }
 function refreshModelCache(){
@@ -837,11 +840,11 @@ function dispatchAI(){
  timer=setTimeout(()=>fail('The response took too long. Try a shorter text or the lightweight model.'),240000);
  worker.postMessage({kind:'ask',jobId:aiJob.id,mode:aiJob.mode,messages:aiJob.messages});
 }
-function loadAI(){
+function loadAI(allowDownload=false){
  if(aiState==='ready'||aiState==='loading')return;
  if(!navigator.serviceWorker?.controller){fail('Offline runtime is not ready. Open the app online, reload once, then retry.');return}
- navigator.storage?.persist?.().catch(()=>{});
- aiState='loading';aiStatus=aiCached?'Starting previously downloaded model …':'Preparing model files; only missing assets are downloaded …';aiError='';notifyAI();
+ if(allowDownload){aiRepairModel=null;navigator.storage?.persist?.().catch(()=>{});}
+ aiState='loading';aiStatus=allowDownload?'Preparing model files; only missing assets are downloaded …':'Starting saved model · no model downloads …';aiError='';notifyAI();
  try{
   const w=new Worker(StudioAssets.asset('./ai-worker.js'),{type:'module'});worker=w;
   w.onmessage=({data:d})=>{
@@ -850,41 +853,41 @@ function loadAI(){
     aiStatus=(d.cached?'Reading saved file: ':d.status==='download'?'Downloading missing file: ':d.status==='progress'?'Loading file: ':'Preparing: ')+(d.file||'model')+(Number.isFinite(d.progress)?' · '+Math.round(d.progress)+'%':'');notifyAI();
    }
    if(d.kind==='cache-warning'){aiStatus=d.text;notifyAI();}
-   if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiStatus='Model ready on this device.';notifyAI();refreshModelCache();dispatchAI();}
+   if(d.kind==='ready'){clearTimeout(timer);aiState='ready';aiRepairModel=null;aiStatus=d.missing?.length?'Model ready, but browser did not retain every file. Free storage before restarting.':'Model ready on this device.';notifyAI();refreshModelCache();dispatchAI();}
    if(d.kind==='answer'&&aiJob&&d.jobId===aiJob.id){
     clearTimeout(timer);const job=aiJob;aiJob=null;busy=false;
     const answer=String(d.text||'').trim();
     if(!answer){aiStatus='No answer generated.';job.error('No answer generated. Try a shorter prompt.');notifyAI();return}
     aiStatus='Answer ready.';state.aiUses=(Number(state.aiUses)||0)+1;save();notifyAI();job.answer(answer);
    }
-   if(d.kind==='error')fail('Local model: '+String(d.text||'Unknown error').slice(0,350)+' · Use the offline study tools or try the lightweight model.');
+   if(d.kind==='error'){if(d.cacheMiss){aiRepairModel=aiModel;aiCached=false;fail('A saved model file is missing or unreadable. No model download was started. Choose Download model & ask or Start selected model to repair missing files.')}else fail('Local model: '+String(d.text||'Unknown error').slice(0,350)+' · Use the offline study tools or try the lightweight model.');}
   };
   w.onerror=()=>{if(worker===w)fail('The local worker could not start. Check available memory, storage and browser support.')};
   timer=setTimeout(()=>fail('Model initialization timed out. Check internet and available storage.'),900000);
   const asset=p=>new URL(p,location.href).href;
-  w.postMessage({kind:'init',model:aiModel,device:'wasm',runtime:asset('./ai-runtime/transformers-3.8.1.min.js'),
+  w.postMessage({kind:'init',model:aiModel,allowDownload:allowDownload===true,policy:StudioAssets.asset('./tutor-engine.js'),device:'wasm',runtime:asset('./ai-runtime/transformers-3.8.1.min.js'),
    mjs:asset('./ai-runtime/ort-wasm-simd-threaded.jsep.mjs'),wasm:asset('./ai-runtime/ort-wasm-simd-threaded.jsep.wasm'),cacheName:aiCacheName()});
  }catch(e){fail('Could not start local AI: '+e.message)}
 }
 const tasks=Object.keys(StudioTutor.TASKS),taskLabels=Object.fromEntries(tasks.map(k=>[k,StudioTutor.TASKS[k].label]));
 function updateAIIndicator(){const b=$('ai-indicator');if(!b)return;b.textContent=aiState==='ready'?(busy?'AI working':'AI ready'):aiState==='loading'?'AI loading':aiCached?'AI saved':'AI tutor';b.dataset.state=aiState;}
-function askLocal({mode,text,topic='',material='',history=[],status,answer,error}){
+function askLocal({mode,text,topic='',material='',history=[],allowDownload=false,status,answer,error}){
  const clean=String(text||'').trim();if(!clean){error('Enter some text first.');return false}
  if(aiJob||busy){error('The tutor is already processing another request. Finish or cancel it first.');return false}
  aiJob={id:++aiSequence,mode,status,answer,error,messages:StudioTutor.buildMessages({mode,text:clean,level:state.level,topic,material,history})};
- busy=true;aiError='';if(aiState==='ready')dispatchAI();else if(aiState==='loading')notifyAI();else loadAI();return true;
+ busy=true;aiError='';if(aiState==='ready')dispatchAI();else if(aiState==='loading')notifyAI();else loadAI(allowDownload);return true;
 }
 function tutorPanel({mode='Erklären',topic='',material='',text='',getText=null,setText=null,auto=false,conversation=false,evidence=''}={}){
  const panel=el('section','','inline-tutor'),status=note(''),output=el('div','','st-output inline-answer'),actions=el('div','','st-row'),history=[],local=el('div','','tutor-evidence'),chatLog=el('div','','tutor-chat');
  const input=getText?null:el('textarea');if(input){input.value=text;input.rows=3;input.maxLength=5000;input.setAttribute('aria-label','Question for local AI')}
  const label=()=>aiState==='ready'?'Ask local AI':aiState==='loading'?'Use loading model':aiCached===true?'Start saved model & ask':aiCached===false?'Download model & ask':'Checking saved model …';
- const send=btn(label(),()=>run(),'primary'),cancel=btn('Cancel local AI',()=>stop(),'subtle-button');cancel.hidden=true;
+ const send=btn(label(),()=>run(null,false,true),'primary'),cancel=btn('Cancel local AI',()=>stop(),'subtle-button');cancel.hidden=true;
  const setupNote=note('Checking cached model …');
  const copy=btn('Copy answer',async()=>{try{await navigator.clipboard.writeText(output.textContent);status.textContent='Copied.'}catch(_){status.textContent='Select the answer to copy it.'}},'subtle-button');copy.hidden=true;
  const speak=btn('Listen to answer',()=>speakWord(output.textContent),'subtle-button');speak.hidden=true;
  const follow=el('textarea');follow.placeholder='Ask a follow-up question about this explanation …';follow.rows=2;follow.maxLength=1800;follow.hidden=true;
  const applyAI=btn('Apply suggested correction',()=>{},'subtle-button');applyAI.hidden=true;
- const followBtn=btn('Ask follow-up',()=>run(follow.value,true),'subtle-button');followBtn.hidden=true;
+ const followBtn=btn('Ask follow-up',()=>run(follow.value,true,true),'subtle-button');followBtn.hidden=true;
  function modelText(){
   const m=StudioTutor.MODELS[aiModel];send.textContent=label();setupNote.textContent=aiCached?'Model files saved on this device. Startup after refresh is not a new download. No paid API.':aiState==='ready'?'Model is running. Browser has not confirmed that all files were retained; restarting may require missing files.':aiCached===false?m.label+' · '+m.size+' plus runtime. Only missing files are downloaded after you choose to start. No paid API.':'Checking saved model …';
  }
@@ -903,16 +906,18 @@ function tutorPanel({mode='Erklären',topic='',material='',text='',getText=null,
   local.hidden=!local.children.length;
  }
  let initialValue=String(getText?getText():input?.value||'').trim();showEvidence(initialValue);
- function run(custom=null,followup=false){
+ function run(custom=null,followup=false,explicit=false){
   const value=String(custom??(getText?getText():input.value)).trim();
   if(!value){status.textContent='Write or select some text first.';return}
   if(aiJob||busy){status.textContent='Another local AI request is running. Please wait or cancel it in the requesting panel.';return}
   if(aiCached===null&&aiState!=='ready'){status.textContent='Checking cached model. Please wait a moment.';return}
+  const allowDownload=explicit&&aiCached===false&&aiState!=='ready'&&aiState!=='loading';
+  if(aiCached===false&&aiState!=='ready'&&aiState!=='loading'&&!allowDownload){status.textContent='Saved model is unavailable. Choose Download model & ask to repair it.';modelText();return}
   if(!followup)showEvidence(value);
   output.textContent='';output.hidden=true;copy.hidden=speak.hidden=applyAI.hidden=true;send.disabled=followBtn.disabled=true;cancel.hidden=false;
   status.textContent='Preparing your request …';
   const requestMode=followup?'Erklären':mode;
-  askLocal({mode:requestMode,text:value,topic,material,history,status:t=>{status.textContent=t},answer:t=>{
+  askLocal({mode:requestMode,text:value,topic,material,history,allowDownload,status:t=>{status.textContent=t},answer:t=>{
    output.hidden=false;output.textContent=t;
    status.textContent=requestMode==='Korrigieren'&&!StudioTutor.correctionShape(t)?'Model did not return a structured correction. Use the offline check above and treat this as an unverified suggestion.':'Local AI suggestion · verify important details';
    copy.hidden=speak.hidden=false;send.disabled=followBtn.disabled=false;modelText();cancel.hidden=true;
@@ -972,7 +977,8 @@ function writingLab(){
 }
 async function aiOfflineCheck(output){
  const selected=aiModel,info=await inspectModelCache(selected);if(aiModel!==selected)return;aiCached=info.ready;updateAIIndicator();
- output.textContent=info.ready?'Selected model and runtime files are cached. They can be restarted without another download if browser storage is retained.':'Missing cached files: '+info.missing.join(', ')+' . Start the model online if you want to download them.';
+ const persistent=await navigator.storage?.persisted?.().catch(()=>false);if(aiModel!==selected)return;
+ output.textContent=(info.ready?'Installed on this device · saved model startup is cache-only.':'Missing cached files: '+info.missing.join(', ')+'. Choose Start selected model to approve repair.')+(persistent===true?' Persistent storage granted.':persistent===false?' Browser may reclaim storage under pressure.':'');
 }
 function tutor(){
  const status=note(aiError||aiStatus||'Model idle. Cached weights can be restarted.'),check=note('');status.id='st-ai-status';status.setAttribute('role','status');
@@ -982,7 +988,7 @@ function tutor(){
   if(next==='balanced'&&!confirm('The more capable model needs about 1.58 GB of download space plus substantial working memory. It may be slow or fail on some phones. Select it anyway?')){model.value=aiModel;return}
   stop();aiModel=next;aiCached=null;cacheCheck=null;localStorage.setItem('deutsch-studio-ai-model-choice',aiModel);render();
  };
- const setup=card(el('h2','Local model'),model,note('The lightweight model is fast but can be inaccurate. The optional 1.5B model has more capacity and needs more memory. Both run locally; no paid AI API.'),row(btn('Start selected model',async()=>{const info=await refreshModelCache();if(info.ready||confirm('Download missing model files? '+StudioTutor.MODELS[aiModel].size+' plus runtime.'))loadAI()},'primary'),btn('Stop model',()=>stop()),btn('Check saved files',()=>aiOfflineCheck(check))),status,check);
+ const setup=card(el('h2','Local model'),model,note('The lightweight model is fast but can be inaccurate. The optional 1.5B model has more capacity and needs more memory. Both run locally; no paid AI API.'),row(btn('Start selected model',async()=>{const info=await refreshModelCache();if(info.ready)loadAI(false);else if(confirm('Download only missing model files? '+StudioTutor.MODELS[aiModel].size+' maximum model size plus runtime.'))loadAI(true)},'primary'),btn('Stop model',()=>stop()),btn('Check saved files',()=>aiOfflineCheck(check))),status,check);
  refreshModelCache().then(()=>aiOfflineCheck(check));
  const select=el('select');for(const mode of tasks){const o=el('option',taskLabels[mode]);o.value=mode;select.append(o)}select.value=task;
  const workspace=el('div');function draw(){task=select.value;workspace.replaceChildren(tutorPanel({mode:task,topic:'Independent study',conversation:task==='Gespräch'}))}select.onchange=draw;draw();

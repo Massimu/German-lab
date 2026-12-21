@@ -378,9 +378,77 @@ test('tutor request uses the actual learner answer, level and relevant task, not
 });
 test('cache detection recognizes model files and runtime separately; never confuses model choices',()=>{
  const T=require('./tutor-engine'),m=T.MODELS.small,base='https://huggingface.co/'+m.id+'/resolve/'+m.revision+'/';
- const keys=['config.json','tokenizer.json','tokenizer_config.json','onnx/model_quantized.onnx'].map(x=>base+x);
+ const keys=T.modelFiles('small').map(x=>base+x);
  const runtime=['transformers-3.8.1.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'].map(x=>'https://example.com/ai-runtime/'+x);
  assert.equal(T.cacheInventory(keys,'small',runtime).ready,true);assert.equal(T.cacheInventory(keys,'balanced',runtime).ready,false);assert.equal(T.cacheInventory(keys,'small',runtime.slice(0,2)).ready,false);
+});
+test('model cache uses exact revision and complete file inventory',()=>{
+ const T=require('./tutor-engine'),files=T.modelFiles('small');
+ const base=T.modelBase('small'),runtime=['transformers-3.8.1.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'].map(x=>'https://example.test/ai-runtime/'+x);
+ assert.equal(T.cacheInventory(files.map(x=>base+x),'small',runtime).ready,true);
+ assert.equal(T.cacheInventory(files.map(x=>base.replace(T.MODELS.small.revision,'main')+x),'small',runtime).ready,false);
+ assert.equal(T.cacheInventory(files.filter(x=>x!=='generation_config.json').map(x=>base+x),'small',runtime).ready,false);
+ assert.equal(T.cacheInventory(files.map(x=>'https://not-huggingface.co/'+base+x),'small',runtime).ready,false);
+ assert.deepEqual(T.modelLoadPolicy(),{allowLocalModels:true,allowRemoteModels:false,localFilesOnly:true});
+ assert.deepEqual(T.modelLoadPolicy(true),{allowLocalModels:false,allowRemoteModels:true,localFilesOnly:false});
+});
+test('warm model cache restarts without copying or downloading exact cached weights',async()=>{
+ const T=require('./tutor-engine'),base=T.modelBase('small'),files=T.modelFiles('small'),name='model-cache',stores=new Map();let writes=0,downloads=0;
+ const newStore=()=>{const entries=new Map();return {async match(k){return entries.get(k)},async put(k,v){writes++;entries.set(k,v)},async keys(){return [...entries.keys()].map(url=>({url}))}}};
+ const storage={async keys(){return [...stores.keys()]},async open(n){if(!stores.has(n))stores.set(n,newStore());return stores.get(n)}};
+ const legacy=await storage.open(T.LEGACY_MODEL_CACHE);
+ await legacy.put(base+files[0],{saved:true});
+ // Download once: emulate Transformers.js cache-first lookup.
+ const start=async allowDownload=>{const cache=await T.openModelCache(storage,name,'small');const policy=T.modelLoadPolicy(allowDownload);
+  for(const file of files){const url=base+file;const hit=await cache.match(url);if(hit)continue;
+   if(!policy.allowRemoteModels)throw Error('Missing saved model file');
+   downloads++;await cache.put(url,{saved:true});
+  }
+  return cache;
+ };
+ const first=await start(true);assert.equal(downloads,files.length-1);
+ const firstWrites=writes;
+ const warm=await start(false);assert.equal(downloads,files.length-1);assert.equal(writes,firstWrites);assert.equal(warm.hits.size,files.length);
+ assert.equal(await warm.match(base.replace(T.MODELS.small.revision,'main')+files[0]),undefined);
+ await assert.rejects(warm.put(base.replace(T.MODELS.small.revision,'main')+files[0],{}),/unpinned/);
+ assert.equal((await first.keys()).length,files.length);
+ // Browser eviction: cache-only restart must refuse to download, explicit repair can recover.
+ stores.delete(name);await assert.rejects(start(false),/Missing saved/);assert.equal(downloads,files.length-1);
+ await start(true);assert.equal(downloads,2*(files.length-1));
+});
+test('worker passes the cache-only flag to the actual pipeline interface on a saved restart',async()=>{
+ // Run the browser-worker script with a miniature pipeline and CacheStorage,
+ // in a separate process to avoid mutating other tests' global state.
+ const {execFileSync}=require('node:child_process');
+ const script=`
+ const assert=require('node:assert/strict'),fs=require('node:fs');
+ const T=require('./tutor-engine'),files=T.modelFiles('small'),base=T.modelBase('small');
+ const entries=new Map(),posts=[];let transfers=0;
+ global.self=global;global.postMessage=x=>posts.push(x);
+ const cache={match:async k=>entries.get(k),put:async(k,v)=>entries.set(k,v),keys:async()=>[...entries.keys()].map(url=>({url}))};
+ global.caches={open:async()=>cache,keys:async()=>['model']};
+ global.testTransfer=()=>++transfers;
+ global.testFiles=files;
+ global.testBase=base;
+ const uri=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
+ const policy=uri(fs.readFileSync('./tutor-engine.js','utf8'));
+ const mock=uri("export const env={};export async function pipeline(task,id,options){for(const file of globalThis.testFiles){const key=globalThis.testBase+file;if(await env.customCache.match(key))continue;if(!env.allowRemoteModels||options.local_files_only)throw Error('local_files_only=true: file was not found locally');globalThis.testTransfer();await env.customCache.put(key,{saved:true})}return async()=>[{generated_text:'answer'}]}");
+ (async()=>{await import('./ai-worker.js');const init=allowDownload=>self.onmessage({data:{kind:'init',model:'small',allowDownload,policy,runtime:mock,cacheName:'model'}});
+ await init(true);assert.equal(posts.at(-1).kind,'ready');assert.equal(transfers,files.length);
+ await init(false);assert.equal(posts.at(-1).kind,'ready');assert.equal(transfers,files.length);
+ entries.delete(base+files.at(-1));await init(false);assert.equal(posts.at(-1).kind,'error');assert.equal(posts.at(-1).cacheMiss,true);assert.equal(transfers,files.length);
+ await init(true);assert.equal(posts.at(-1).kind,'ready');assert.equal(transfers,files.length+1);
+ })().catch(e=>{console.error(e);process.exitCode=1});
+ `;
+ execFileSync(process.execPath,['-e',script],{cwd:__dirname,stdio:'pipe'});
+});
+test('service worker activation preserves model, runtime and other non-shell data',async()=>{
+ const vm=require('node:vm');const callbacks={},deleted=[];
+ const prefix='deutsch-studio:/German-lab/:',keys=[prefix+'shell-old',prefix+'ai-wasm-v1',prefix+'future-data','deutsch-studio-ai-model-v1:/German-lab/','transformers-cache'];
+ const self={registration:{scope:'https://example.test/German-lab/'},addEventListener:(name,fn)=>callbacks[name]=fn,clients:{claim:async()=>{}}};
+ vm.runInNewContext(fs.readFileSync(__dirname+'/sw.js','utf8'),{self,URL,caches:{keys:async()=>keys,delete:async k=>deleted.push(k)}});
+ let done;callbacks.activate({waitUntil:p=>done=p});await done;
+ assert.deepEqual(deleted,[prefix+'shell-old']);
 });
 test('historical recovery reads a specific encrypted commit, without modifying GitHub',async()=>{
  const originalFetch=global.fetch,pid='11111111-1111-4111-8111-111111111111',sha='a'.repeat(40);

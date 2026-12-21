@@ -58,16 +58,55 @@ function exerciseHint(q){
  if(q.skill==='Wort')return 'Recall the meaning and part of speech. For a noun, think of the article and the German spelling.';
  return 'Look at the task, identify the key words and make one attempt before revealing the reference.';
 }
+// Model storage is deliberately independent of the application shell and login.
+const LEGACY_MODEL_CACHE='transformers-cache';
+const RUNTIME_FILES=['transformers-3.8.1.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'];
+const keyURL=key=>typeof key==='string'?key:key?.url||key?.href||'';
+function modelBase(model){
+ const spec=MODELS[model]||MODELS.small;
+ return 'https://huggingface.co/'+spec.id+'/resolve/'+spec.revision+'/';
+}
+function modelFiles(model){
+ const spec=MODELS[model]||MODELS.small;
+ return ['config.json','tokenizer.json','tokenizer_config.json','generation_config.json','onnx/'+spec.weights];
+}
 function cacheInventory(keys,model,runtimeKeys=[]){
- const spec=MODELS[model]||MODELS.small,urls=keys.map(x=>typeof x==='string'?x:x.url||'');
- const matching=urls.filter(url=>{let s=url;try{s=decodeURIComponent(url)}catch(_){}return s.includes(spec.id)||s.includes(spec.revision)});
- const required=['config.json','tokenizer.json','tokenizer_config.json','onnx/'+spec.weights];
- const missing=required.filter(name=>!matching.some(s=>s.split('?')[0].endsWith('/'+name)));
- const runtime=['transformers-3.8.1.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm'];
- const rt=runtimeKeys.map(x=>typeof x==='string'?x:x.url||'');
- for(const name of runtime)if(!rt.some(s=>s.split('?')[0].endsWith('/'+name)))missing.push(name);
+ const urls=new Set(keys.map(keyURL));
+ // Do not mistake a different revision or model's files for the selected one.
+ const missing=modelFiles(model).filter(name=>!urls.has(modelBase(model)+name));
+ const rt=runtimeKeys.map(keyURL);
+ for(const name of RUNTIME_FILES)if(!rt.some(s=>s.split('?')[0].endsWith('/ai-runtime/'+name)))missing.push(name);
  return {ready:missing.length===0,missing};
 }
-const api={MODELS,TASKS,buildMessages,extractAnswer,correctionShape,localCorrection,exerciseHint,cacheInventory};
+function modelLoadPolicy(allowDownload=false){
+ // Transformers.js checks its cache BEFORE local/remote fallback.
+ // Saved startup sets local_files_only and disables remote models;
+ // a missing required file cannot turn into a large network download.
+ return allowDownload===true?{allowLocalModels:false,allowRemoteModels:true,localFilesOnly:false}:
+ {allowLocalModels:true,allowRemoteModels:false,localFilesOnly:true};
+}
+async function openModelCache(storage,name,model,onWriteError=()=>{}){
+ const current=await storage.open(name),names=await storage.keys();
+ // Reuse earlier Transformers.js downloads in place when their pinned
+ // revision agrees. Never copy hundreds of MB or trust an unpinned revision.
+ const legacy=names.includes(LEGACY_MODEL_CACHE)&&name!==LEGACY_MODEL_CACHE?await storage.open(LEGACY_MODEL_CACHE):null;
+ const hits=new Set(),base=modelBase(model);
+ const keyFor=key=>{const url=keyURL(key);return url.startsWith(base)?url:null};
+ return {
+  hits,
+  async match(key){
+   const url=keyFor(key);if(!url)return undefined;
+   const hit=await current.match(url)||await legacy?.match(url);
+   if(hit){hits.add(url);return hit}
+   return undefined;
+  },
+  async put(key,value){
+   const url=keyFor(key);if(!url)throw Error('Unexpected unpinned model cache key.');
+   try{await current.put(url,value)}catch(e){onWriteError(e);throw e}
+  },
+  async keys(){return [...await current.keys(),...(legacy?await legacy.keys():[])]}
+ };
+}
+const api={MODELS,TASKS,buildMessages,extractAnswer,correctionShape,localCorrection,exerciseHint,cacheInventory,modelLoadPolicy,openModelCache,LEGACY_MODEL_CACHE,modelFiles,modelBase};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioTutor=api;
 })(globalThis);

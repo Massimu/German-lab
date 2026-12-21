@@ -175,8 +175,12 @@ explanation and multi-turn conversation. Reliable reference answers, curated
 hints and limited spelling/capitalization checks are available without model
 weights. AI corrections are suggestions; no model marks free writing as
 certified correct. The model cache is separate from application-shell caches.
-After refresh, saved model files are restarted on demand (not installed again).
-Browser storage may still be reclaimed. The lightweight Qwen2.5 0.5B model
+After refresh, saved model files restart on demand in cache-only mode.
+Only an explicit download/repair action enables remote model downloads; a missing
+file never silently triggers a full download. Exact pinned files from the earlier
+Transformers.js cache are also reused in place. App updates delete only old shell
+caches, not models or runtimes. The Tutor shows whether persistent storage was
+granted. Browser storage may still be reclaimed. The lightweight Qwen2.5 0.5B model
 remains the default; optional Qwen2.5 1.5B q8 (approximately 1.58 GB weights)
 is available in the Tutor model selector, with a large-memory warning. Both
 are pinned local ONNX models. No hosted inference or subscription is required.
