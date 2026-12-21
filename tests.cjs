@@ -551,3 +551,33 @@ test('new review ratings cannot masquerade as assessed competency or erase a tes
  assert.equal(resumed.index,0);assert.equal(Coach.stats([q],{...blank,events:[rating]}).correct,0);
  const u=C.units[0],uq=u.questions[0];assert.equal(C.progress(u,globalThis.GrammarStudio.chapters,{...blank,events:[{skill:uq.skill,id:uq.id,ok:true,mode:'review',at}]}).correct,0);
 });
+
+test('offline lookup prefers lesson meaning and offers verified forms without inventing translations',()=>{
+ const X=require('./experience.js');
+ const words=[{id:'house',de:'Haus',en:'house',type:'n',article:'das'},{id:'learn',de:'lernen',en:'learn',type:'vblex'}];
+ const L=X.lexicon(words,[{id:'lesson1',glossary:[['das Haus','the house']]}],{
+  nounForms:w=>w.id==='house'?{plural:[['Dativ','den','Häusern']]}:null,
+  verbForms:w=>w.id==='learn'?{present:[['ich','lerne']]}:null
+ });
+ assert.equal(L.lookup('das Haus',[['das Haus','the building']])[0].meaning,'the building');
+ assert.ok(L.lookup('Häusern').some(x=>x.word.id==='house'&&x.source==='Verified noun form'));
+ assert.ok(L.lookup('lerne').some(x=>x.word.id==='learn'));
+ assert.equal(L.lookup('unbekanntes Fantasiewort').length,0);
+ assert.deepEqual(X.tokens('Ich lerne. Äpfel, Häuser!'),['Ich','lerne','Äpfel','Häuser']);
+});
+test('review forecast counts every scheduled card once, including overdue and difficult',()=>{
+ const X=require('./experience.js'),R=require('./review.js'),now=new Date(2026,11,21,12).getTime(),today=new Date(2026,11,21).getTime(),tomorrow=new Date(2026,11,22).getTime(),outside=new Date(2026,11,28).getTime();
+ const plan=X.calendar({a:{rating:'hard',due:today-1000},b:{rating:'good',due:now+1000},c:{rating:'again',due:tomorrow},d:{rating:'easy',due:outside}},now);
+ assert.equal(plan.days[0].due,2);assert.equal(plan.days[0].hard,1);assert.equal(plan.days[1].due,1);assert.equal(plan.overdue,1);assert.equal(plan.after,1);assert.equal(plan.hard,2);
+ assert.equal(X.difficulty({rating:'hard',due:now+10000}).tone,'hard');
+ assert.equal(X.difficulty().label,'New');
+ assert.ok(R.schedule({days:90},'hard',now).days<=7);assert.ok(R.schedule({days:90},'easy',now).days>R.schedule({days:90},'hard',now).days);
+});
+test('unified graph search returns matching vocabulary, grammar and competency references',()=>{
+ const X=require('./experience.js'),graph={nodes:new Map([['g',{id:'g',type:'grammar',title:'Dativ',level:'A1',rule:'Dative forms'}],['c',{id:'c',type:'competency',title:'Dative objects',level:'A2'}],['w',{id:'w',type:'word',title:'Dativ'}]])};
+ const results=X.searchGraph(graph,[{id:'haus',de:'Haus',article:'das',en:'house',level:'A1'}],'haus','A1');
+ assert.equal(results[0].ref,'haus');
+ assert.equal(X.searchGraph(graph,[],'dative','A1').length,2);
+ assert.equal(X.searchGraph(graph,[],'d','A1').length,0);
+ assert.ok(Object.values(X.diagrams).every(d=>d.lines.every(line=>line.every(v=>v.length===2&&v[0]&&v[1]))));
+});

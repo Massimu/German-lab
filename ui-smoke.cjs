@@ -15,7 +15,7 @@ class Element{
  addEventListener(){} remove(){} focus(){} showModal(){this.open=true} close(){this.open=false}
  click(){if(!this.disabled&&!this.hidden)return this.onclick?.({stopPropagation(){}})}
 }
-const ids={};for(const id of ['studio','st-body','st-nav','sync-btn','profile-dialog','profile-content','profile-btn','ai-indicator'])ids[id]=new Element('div');
+const ids={};for(const id of ['studio','st-body','st-nav','sync-btn','profile-dialog','profile-content','profile-btn','ai-indicator','studio-search'])ids[id]=new Element('div');
 const document={getElementById:id=>ids[id]||null,createElement:t=>new Element(t),createTextNode:t=>{const n=new Element('#text');n.textContent=t;return n},body:new Element('body'),querySelectorAll:()=>[],addEventListener(){}};
 const storage={};Object.defineProperties(storage,{getItem:{value:k=>storage[k]||null},setItem:{value:(k,v)=>storage[k]=v},removeItem:{value:k=>delete storage[k]}});
 const initialState={version:1,level:'A1',cards:{},events:[],saved:{},mistakes:{}};
@@ -23,12 +23,13 @@ storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test l
 let writes=0;
 const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.assets)setTimeout(()=>this.onmessage({data:{id:d.id,result:{available:true,total:d.text.includes('trup')?1:0,unknown:d.text.includes('trup')?[{word:'trup',start:7}]:[]}}}),1);if(d.kind==='init'){context.lastWorkerInit=d;setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1)};if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async e=>e.mock||initialState,createLocalCipher:async()=>({encrypt:async value=>{writes++;return {mock:JSON.parse(JSON.stringify(value))}}}),encrypt:async value=>{writes++;return {mock:value}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','spelling.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
  try{
- assert.ok(root.textContent.includes('Welcome, Test learner'));
+ assert.ok(root.textContent.includes('Welcome, Test learner'));assert.equal(all(root).filter(e=>e.className.includes('journey-step')).length,6);
+ ids['studio-search'].click();const search=all(document.body).filter(e=>e.className.includes('search-dialog')&&e.open).at(-1);assert.ok(search);const field=all(search).find(e=>e.type==='search');field.value='Haus';field.oninput();assert.ok(search.textContent.includes('Haus'));press('Close',search);
  press('Start personal practice');assert.ok(root.textContent.includes('Your personal coach'));
  press('5');assert.ok(root.textContent.includes('Start 5 activities'));
  press('Guided conversation');assert.ok(root.textContent.includes('Your goal: Introduce yourself.'));
@@ -47,13 +48,13 @@ setTimeout(async()=>{
  press('Check answer');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Correct!'));
  await context.flushStudioProfile();assert.equal(initialState.events.length,3);assert.ok(writes>0);
  press('Exit');press('Open learning passage');assert.ok(root.textContent.includes('Eine neue Kollegin'));
- press('wohne');assert.ok(root.textContent.includes('live'));
+ press('wohne');assert.ok(root.textContent.includes('live'));press('Explore word or phrase');const lookup=all(document.body).filter(e=>e.className.includes('lookup-dialog')&&e.open).at(-1);assert.ok(lookup);assert.ok(lookup.textContent.includes('live'));press('Close',lookup);
  press('Read and answer');press('In Hannover');press('Check answer');await new Promise(r=>setTimeout(r,5));press('Continue');press('Mit Anna');press('Check answer');await new Promise(r=>setTimeout(r,5));press('Finish session');press('Done');
  const draft=all(root).find(n=>n.tagName==='textarea');draft.value='Es gibht uwei zimmer.';draft.oninput();
  for(const c of all(root).filter(n=>n.tagName==='input'&&n.type==='checkbox')){c.checked=true;c.onchange()}
  press('Mark writing as practiced');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Writing practice completed'));
  press('Correct with local AI');await new Promise(r=>setTimeout(r,5));assert.ok(root.textContent.includes('Download model & ask'));assert.ok(root.textContent.includes('Es gibt zwei Zimmer.'));press('Download model & ask');await new Promise(r=>setTimeout(r,25));assert.ok(root.textContent.includes('Korrektur: Es gibt zwei Zimmer.'));assert.equal(context.lastWorkerInit.allowDownload,true);assert.equal(context.lastWorkerRequest.messages.at(-1).content,'Learner text to correct:\nEs gibht uwei zimmer.');assert.equal(all(root).find(n=>n.tagName==='textarea').value,'Es gibht uwei zimmer.');
- press('Today',ids['st-nav']);press('Daily flashcards');assert.ok(root.textContent.includes('Daily review'));assert.ok(root.textContent.includes('Start balanced review'));
+ press('Today',ids['st-nav']);press('Daily flashcards');assert.ok(root.textContent.includes('Daily review'));assert.ok(root.textContent.includes('Start balanced review'));assert.ok(root.textContent.includes('Next 7 days'));assert.ok(root.textContent.includes('Hard & retry cards'));
  await context.flushStudioProfile();assert.equal(initialState.events.length,6);assert.equal(initialState.aiUses,1);
  press('Course',ids['st-nav']);press('C2');press('Editorial argument and framing');assert.ok(root.textContent.includes('Vocabulary & collocations'));assert.ok(root.textContent.includes('Grammar in context'));const persisted=JSON.parse(storage['deutsch-studio-route:test']);assert.equal(persisted.page,'Reader');assert.ok(persisted.readerUnit);
  const secondDraft=all(root).find(n=>n.tagName==='textarea');secondDraft.value='Meine zweite Übung.';secondDraft.oninput();await context.flushStudioProfile();

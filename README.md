@@ -246,3 +246,25 @@ passages, distinct reading/listening tasks, expressions, grammar and writing
 prompts. The model writing examples are concise structural illustrations, not
 full timed exam answers. Listening uses an available German device TTS voice;
 spoken independent practice is self-assessed, not speech-recognition scoring.
+
+## Learner experience
+The dashboard presents a six-level journey, daily goal, next course activity,
+competency recommendations and a seven-day forecast computed from actual due dates.
+Hard/retry cards are accessible in their own collection. A hard rating now
+shortens long intervals (1–7 days), while again repeats within the session and
+is scheduled for 10 minutes; good/easy use longer intervals. Existing due dates
+are retained until the next rating. Counts represent assessment evidence and review
+ratings separately, not certified CEFR attainment.
+
+The unified search indexes existing content graph nodes and study vocabulary.
+Tap words in passages or examples, or select a phrase: the popup prefers curated
+lesson meanings, then known vocabulary, verified forms and exact entries in the
+bundled full reference. Ambiguous forms may have multiple senses. Unmatched
+phrases display individual word hints, never a fabricated full translation.
+Optional contextual AI remains separate. Bookmarks, pronunciation via device
+speech, practice and flashcards are linked to the same stable learning IDs.
+Original grammar diagrams use labelled sentence constituents; all existing
+paradigm tables remain available and their answer cells can open individual
+practice and flashcards. Diagrams cover selected key patterns, not automatic
+analysis of arbitrary German sentences. The lesson section navigator and next
+course action keep long learning pages navigable without discarding drafts.

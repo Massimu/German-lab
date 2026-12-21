@@ -91,7 +91,7 @@ function schedule(old,rating,now=Date.now()){
  if(!ratings.includes(rating))throw Error('Ungültige Bewertung');
  let days=Math.max(0,Number(old?.days)||0),next;
  if(rating==='again')next=0;
- else if(rating==='hard')next=Math.max(1,Math.round((days||1)*1.2));
+ else if(rating==='hard')next=Math.min(7,Math.max(1,Math.round((days||1)*0.55)));
  else if(rating==='good')next=Math.max(3,Math.round((days||1)*2.3));
  else next=Math.max(7,Math.round((days||1)*3.2));
  next=Math.min(365,next);
