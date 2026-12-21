@@ -50,6 +50,9 @@ const starters=DATA.starter.map(([id,de,en,type,article,rank,example])=>({id:'st
 const starterSpellings=new Set(starters.map(w=>w.de.toLowerCase()));
 const words=[...starters,...DATA.levels.flatMap(l=>DATA.vocab[l].map(([id,de,en,type,article,rank])=>({id,de,en,type,article,level:l}))).filter(w=>w.level!=='A1'||!starterSpellings.has(w.de.toLowerCase()))];
 const wordName=w=>(w.article?w.article+' ':'')+w.de;
+const atlasGraph=StudioAtlas.build({chapters:GrammarStudio.chapters,tables:GrammarStudio.tables,units:StudioCourse.units,modules:StudioExtension.modules,readers:StudioReader.texts,themes:StudioLearning.themes,words,
+ questionGroups:[StudioCoach.items,StudioWorkbook.units.flatMap(u=>u.questions),DATA.reading]});
+
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let page='Start',worker=null,aiState='idle',busy=false,aiStatus='',aiError='',task='Korrigieren',timer=null;
 const primaryPages=[['Start','Today','⌂'],['Course','Course','▤'],['Wörter','Words','Aa'],['Training','Practice','▷'],['More','More','⋯']];
@@ -84,9 +87,9 @@ function clearSessionPosition(){quizCheckpoint=null;reviewCheckpoint=null}
 let scrollTimer;addEventListener('scroll',()=>{clearTimeout(scrollTimer);scrollTimer=setTimeout(()=>persistRoute(),100)},{passive:true});
 addEventListener('pagehide',()=>{clearTimeout(scrollTimer);persistRoute();});
 
-function event(skill,id,ok,expected=''){
- state.events.push({eventId:crypto.randomUUID(),skill,id,ok,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
- let k=skill+'|'+id;if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k];return save();
+function event(skill,id,ok,expected='',mode='quiz'){
+ state.events.push({eventId:crypto.randomUUID(),skill,id,ok,mode,at:Date.now()});if(state.events.length>20000)state.events=state.events.slice(-20000);
+ let k=skill+'|'+id;if(mode!=='review'&&mode!=='self-practice'){if(!ok)state.mistakes[k]={skill,id,expected,at:Date.now()};else delete state.mistakes[k]}return save();
 }
 function go(p){hideSelection();activeQuiz=false;clearSessionPosition();page=p;if(p==='Course')selectedUnit=null;render();window.scrollTo(0,0);persistRoute(0)}
 function levelSelect(){let s=el('select');s.setAttribute('aria-label','Language level');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;selectedUnit=null;save();render()};return s}
@@ -120,9 +123,9 @@ function coachPools(u){
  const gqs=StudioCourse.grammarQuestions(u,GrammarStudio.chapters),theme=StudioLearning.themes.find(t=>t.id===u.theme);
  const topical=theme?StudioLearning.themeWords(theme,words).filter(w=>w.level===state.level):[];
  const vocab=[...new Map([...topical,...levelWords()].map(w=>[w.id,w])).values()].map(questionWord);
- const extra=StudioExtension.forLevel(state.level).flatMap(m=>m.questions);
+ const extra=[...StudioExtension.forLevel(state.level).flatMap(m=>m.questions),...StudioAtlas.forLevel(state.level).flatMap(m=>m.questions)];
  const courseQuestions=[...u.questions,...StudioReader.forUnit(u.id).questions,...extra],mission=StudioCoach.forUnit(u.id);
- return {Wort:[...vocab,...extra.filter(q=>q.skill==='Wort')],Wortformen:contextualCases(),Grammatik:[...gqs,...extra.filter(q=>q.skill==='Grammatik')],Lesen:courseQuestions.filter(q=>q.skill==='Lesen'),Hören:courseQuestions.filter(q=>q.skill==='Hören'),Schreiben:courseQuestions.filter(q=>q.skill==='Schreiben'),Dialog:mission.filter(q=>q.skill==='Dialog'),Satzbau:mission.filter(q=>q.skill==='Satzbau')};
+ return {Wort:[...vocab,...extra.filter(q=>q.skill==='Wort')],Wortformen:[...contextualCases(),...extra.filter(q=>q.skill==='Wortformen')],Grammatik:[...gqs,...extra.filter(q=>q.skill==='Grammatik')],Lesen:courseQuestions.filter(q=>q.skill==='Lesen'),Hören:courseQuestions.filter(q=>q.skill==='Hören'),Schreiben:courseQuestions.filter(q=>q.skill==='Schreiben'),Dialog:[...mission.filter(q=>q.skill==='Dialog'),...extra.filter(q=>q.skill==='Dialog')],Satzbau:mission.filter(q=>q.skill==='Satzbau')};
 }
 function coach(){
  const u=StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state),pools=coachPools(u);
@@ -157,7 +160,7 @@ function course(){
  const stats=items.map(unitStats),correct=stats.reduce((a,b)=>a+b.correct,0),total=stats.reduce((a,b)=>a+b.total,0);
  add(body,sectionHeading('Your German course','Choose a level and work through practical situations.'),levelRail(),
  add(el('section','','course-banner'),el('span',state.level,'level-bubble'),add(el('div'),el('h2',StudioCourse.descriptions[DATA.levels.indexOf(state.level)]),note(correct+' of '+total+' course exercises answered correctly'),progressBar(Math.round(correct/Math.max(1,total)*100),'Level progress'))),
- add(el('div','','unit-list'),...items.map(unitTile)),extensionList(StudioExtension.forLevel(state.level)),
+ atlasLevelCard(state.level),add(el('div','','unit-list'),...items.map(unitTile)),extensionList(StudioExtension.forLevel(state.level)),
  card(el('h2','Explore beyond the course'),row(btn('Grammar reference',()=>go('Grammatik')),btn('Knowledge map',()=>go('Wissen')),btn('Workbook',()=>go('Workbook')))));
 }
 function readerStats(t){
@@ -193,12 +196,12 @@ function readerView(){
  const storedDraft=loadDraft(t.writing.id);draft.value=storedDraft.text||'';
  const status=note(s.written?'Writing task already practiced. Your draft is private on this device.':'Draft is encrypted and saved on this device. Completion syncs to your private GitHub.');
  const count=note('0 words'),draftStatus=note(''),checks=[];
- const done=btn('Mark writing as practiced',async()=>{if(!draft.value.trim()||!checks.every(c=>c.checked))return;done.disabled=true;status.textContent='Saving completion …';const ok=await event('Schreibjournal',t.writing.id,true);status.textContent=ok?'Writing practice completed and saved. This is self-assessed, not a language score.':'Completion could not be stored. Check device storage.';},'primary');done.disabled=true;
+ const done=btn('Mark writing as practiced',async()=>{if(!draft.value.trim()||!checks.every(c=>c.checked))return;done.disabled=true;status.textContent='Saving completion …';const ok=await event('Schreibjournal',t.writing.id,true,'Self-reported writing practice','self-practice');status.textContent=ok?'Writing practice completed and saved. This is self-assessed, not a language score.':'Completion could not be stored. Check device storage.';},'primary');done.disabled=true;
  function update(persist=true){const n=draft.value.trim()?draft.value.trim().split(/\s+/).length:0;count.textContent=n+' words';done.disabled=!n||!checks.every(c=>c.checked);if(persist){saveDraft(t.writing.id,draft.value,checks.map(c=>c.checked));draftStatus.textContent='Saving private draft …';workspaceWrites.then(()=>updateDraftStatus(draftStatus))}}
  for(const goal of t.writing.rubric){const c=el('input');c.type='checkbox';c.checked=!!storedDraft.checks?.[checks.length];checks.push(c);c.onchange=()=>update();checklist.append(add(el('label','','writing-check'),c,el('span',goal)))}
  draft.oninput=()=>update();update(false);
  const example=btn('Show model answer',()=>{sample.hidden=!sample.hidden;example.textContent=sample.hidden?'Show model answer':'Hide model answer'},'subtle-button');
- add(sample,el('strong','Example response'),el('p',t.writing.sample));
+ add(sample,el('strong',t.id?.includes(':workshop-')?'Concise model excerpt · develop your own complete response':'Example response'),el('p',t.writing.sample));
  const feedback=el('div','','writing-ai-feedback');
  const correct=btn('Correct with local AI',()=>{
   if(!draft.value.trim()){status.textContent='Write a response first.';return}
@@ -206,8 +209,8 @@ function readerView(){
   feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:t.title,material:t.writing.prompt+'; Checklist: '+t.writing.rubric.join(', '),getText:()=>draft.value,setText:value=>{draft.value=value;update()},auto:true}));
  },'ai-action');
  add(body,row(btn(extension?'← All course lessons':'← Back to unit',()=>extension?go('Course'):openUnit(u)),el('span',u.level,'level-chip')),sectionHeading(t.title,'Read, listen and write in context.'),
- add(el('section','','reader-intro'),el('strong',s.correct+' / '+s.total+(extension?' lesson exercises correct':' comprehension questions correct')),progressBar(Math.round(s.correct/s.total*100),'Comprehension progress'),
- add(el('div','','action-grid'),actionTile('Reading','Study the passage and answer two questions','R',()=>quiz(read,{title:t.title,onDone:back}),'tone-blue'),actionTile('Listening','Hear the passage without seeing it','♪',()=>quiz(listen,{title:'Listening · '+t.title,onDone:back}),'tone-mint'))),
+ atlasLinks(atlasGraph.linkedCompetencies('lesson:'+(t.id||t.unitId)),'Skills in this passage'),add(el('section','','reader-intro'),el('strong',s.correct+' / '+s.total+(extension?' lesson exercises correct':' comprehension questions correct')),progressBar(Math.round(s.correct/s.total*100),'Comprehension progress'),
+ add(el('div','','action-grid'),actionTile('Reading','Study the passage and answer '+read.length+' questions','R',()=>quiz(read,{title:t.title,onDone:back}),'tone-blue'),actionTile('Listening','Hear the passage without seeing it','♪',()=>quiz(listen,{title:'Listening · '+t.title,onDone:back}),'tone-mint'))),
  card(el('h2','Read & explore'),note('Tap highlighted expressions for meanings, or long-press and select any text for translation, grammar and examples.'),passage,row(readBtn,listenBtn,btn('✦ Explore the passage',()=>contextualTutor('Explore '+t.title,t.text,'Erklären','Explain the main ideas, useful expressions and grammar in this passage.')))),
  extension?extensionActivities(extension,u,back):null,
  add(el('section','','card writing-studio'),el('h2','Guided writing'),el('p',t.writing.prompt,'writing-prompt'),draft,count,draftStatus,el('h3','Self-check your response'),checklist,row(example,correct),feedback,sample,done,status));
@@ -216,7 +219,7 @@ function extensionActivities(m,u,back){
  const phrases=m.questions.filter(q=>q.skill==='Wort'),grammar=m.questions.filter(q=>q.skill==='Grammatik');
  const linked=StudioCourse.grammarQuestions(u,GrammarStudio.chapters);
  const terms=m.glossary.map(([de,en])=>card(el('strong',de),note(en),row(btn('Listen',()=>speakWord(de),'subtle-button'),btn('Save phrase',()=>saveStudyText(de,en),'subtle-button'),aiButton('Expression in context',de+' — '+en+'\n'+m.text))));
- return add(el('div','','extension-activities'),card(el('h2','Vocabulary & collocations'),...terms,row(btn('Recall expressions',()=>quiz(phrases,{title:m.title,onDone:back}),'primary'),btn('Flip cards',()=>reviewDeck(phrases.map(cardFromQuestion),m.title)))),
+ return add(el('div','','extension-activities'),atlasLinks(atlasGraph.linkedCompetencies('lesson:'+m.id),'Learning connections'),card(el('h2','Vocabulary & collocations'),...terms,row(btn('Recall expressions',()=>quiz(phrases,{title:m.title,onDone:back}),'primary'),btn('Flip cards',()=>reviewDeck(phrases.map(cardFromQuestion),m.title)))),
  card(el('h2','Grammar in context'),...grammar.map(q=>add(el('div','','context-rule'),el('p',q.prompt,'st-output'),note(q.hint))),row(btn('Practice grammar',()=>quiz(grammar,{title:m.title,onDone:back}),'primary'),btn('Grammar cards',()=>reviewDeck(grammar.map(cardFromQuestion),m.title)),btn('Bookmark related rule',()=>linkGrammar(m.text,u.grammar.map(n=>'gram:'+n)))),
  el('h3','Connected grammar reference'),...linked.map(q=>{const g=GrammarStudio.chapters.find(g=>g.id===q.id);const d=el('details');add(d,el('summary',g.title),note(g.rule),el('p',g.example,'st-output'),row(btn('Practice',()=>quiz([q],{title:g.title,onDone:back})),aiButton(g.title,g.rule+' · '+g.example)));return d})),
  card(el('h2','Master the lesson'),row(btn('Mixed session',()=>quiz(StudioCourse.practiceOrder(m.questions,state),{title:m.title,onDone:back}),'primary'),btn('Review all cards',()=>reviewDeck(m.questions.filter(q=>q.skill!=='Hören').map(cardFromQuestion),m.title)),btn('Parent course unit',()=>openUnit(u)))));
@@ -225,7 +228,7 @@ function unitDetail(u){
  const s=unitStats(u),ms=missionStatus(u),reading=StudioReader.forUnit(u.id),rs=readerStats(reading),theme=StudioLearning.themes.find(t=>t.id===u.theme),linked=theme?StudioLearning.themeWords(theme,words):[],gqs=StudioCourse.grammarQuestions(u,GrammarStudio.chapters),returnTo=()=>openUnit(u);
  const choose=qs=>StudioCourse.practiceOrder(qs,state);
  const selected=qs=>quiz(shuffle(qs),{title:u.title,onDone:returnTo});
- add(body,row(btn('← All units',()=>go('Course')),el('span',u.level,'level-chip')),sectionHeading(u.title,u.goal),
+ add(body,row(btn('← All units',()=>go('Course')),el('span',u.level,'level-chip')),sectionHeading(u.title,u.goal),atlasLinks(atlasGraph.linkedCompetencies('unit:'+u.id),'Skills in this situation'),
  card(el('div',s.correct+' / '+s.total+' correct','unit-counter'),progressBar(s.percent,'Unit progress'),row(btn('Start mixed practice',()=>selected([...choose(u.questions).slice(0,6),...choose(gqs).slice(0,4)]),'primary'),btn('Practice all',()=>selected([...u.questions,...gqs])))),
  el('h2','Learn useful phrases'),
  ...u.phrases.map(([de,en],i)=>{
@@ -271,10 +274,10 @@ function dailyPlan(){
   note('Practise words, article cases and grammar with extra attention to your mistakes.'));
 }
 function smartPlan(){
- const r=StudioKnowledge.recommendedTopics(GrammarStudio.chapters,state)[0];if(!r)return null;
- const topic=r.foundation||r.topic;
- const stats=r.stats;
- return card(el('h2','Recommended next step'),el('strong',topic.title),note(stats.weak?stats.weak+' topics need another look. Review your weakest foundations first.':stats.covered?'Build on your recent practice.':'Start with a connected grammar foundation for your level.'),row(btn('Explore topic',()=>topicDetail(topic),'primary'),btn('Adaptive review',guidedSession),aiButton('Personal study plan',topic.title+'; based on recent learning performance')));
+ const recommendation=StudioAtlas.recommendations(state.level,state)[0];if(!recommendation)return null;
+ const n=recommendation.foundation||recommendation.node;
+ return card(el('h2','Recommended next step'),el('strong',n.level+' · '+n.title),note(recommendation.reason),
+  row(btn('Study competency',()=>atlasDetail(n),'primary'),btn('Adaptive review',()=>atlasSession(state.level,false)),btn('Learning map',()=>go('Wissen'))));
 }
 function contextualCases(){
  const pool=[];
@@ -487,6 +490,8 @@ function wordDetail(w){
  btn('Reverse card',()=>{if(ensureReference(w)){d.close();reviewDeck([cardFromQuestion({...questionWord(w),skill:'Schreiben'})],'Writing flashcards')}}),
  w.level==='Reference'?btn('Save to personal deck',()=>ensureReference(w)):null,
  aiButton('Word and usage',wordName(w)+' — '+w.en+'; '+(w.example||''),d)));
+ const metadata=atlasGraph.wordInfo(w);add(content,el('h3','Learning connections'),add(el('div','','atlas-tags'),...metadata.labels.map(t=>el('span',t,'atlas-tag'))),atlasLinks(metadata.competencies));
+ if(metadata.contexts.length)add(content,el('h3','Where this written form appears'),note('Check the meaning in context; the same spelling can have different senses.'),...metadata.contexts.map(({node,relation})=>add(el('div','','atlas-context-link'),note(relation+' · '+node.level),btn(node.title,()=>{d.close();openAtlasResource(node)},'atlas-link'))));
  const related=StudioLearning.themes.filter(t=>t.words.includes(w.de));if(related.length)add(content,el('h3','Related vocabulary'),row(...related.map(t=>btn(t.title,()=>{d.close();themeDetail(t,StudioLearning.themeWords(t,words))}))));
  const connected=StudioCourse.units.filter(u=>related.some(t=>t.id===u.theme)).sort((a,b)=>Math.abs(DATA.levels.indexOf(a.level)-DATA.levels.indexOf(state.level))-Math.abs(DATA.levels.indexOf(b.level)-DATA.levels.indexOf(state.level))).slice(0,4);
  if(connected.length)add(content,el('h3','Use it in context'),row(...connected.map(u=>btn(u.level+' · '+u.title,()=>{d.close();state.level=u.level;save();openUnit(u)}))));
@@ -499,6 +504,7 @@ function wordCard(w){return {skill:'Wort',id:w.id,front:wordName(w),back:w.en,ex
 function readQuestion(r){return {skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}}
 function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '+q.prompt+'\nGoal: '+q.goal:q.kind==='order'?'Build the German sentence:\n'+q.prompt:q.kind==='passage'&&q.mode==='read'?q.passage+'\n\n'+q.prompt:q.prompt,back:Array.isArray(q.answer)?q.answer[0]:q.answer,extra:q.hint,color:q.skill==='Grammatik'?'grammar-color':q.skill==='Lesen'?'reading-color':q.skill==='Hören'?'listening-color':'other-color'}}
 function resolveQuestion(skill,id){
+ const atlasQuestion=StudioAtlas.find(id);if(atlasQuestion&&atlasQuestion.skill===skill)return atlasQuestion;
  const w=studyWords().find(w=>w.id===id);
  if(w)return skill==='Hören'?{skill,id,prompt:'Listen and type the word.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:{...questionWord(w),skill};
  const extensionQuestion=StudioExtension.find(id);if(extensionQuestion)return extensionQuestion;
@@ -539,7 +545,7 @@ function reviewDeck(items,title,options={}){
     for(const node of rates.children)node.disabled=true;
     state.cards[key]=StudioReview.schedule(state.cards[key],rating);ratings[rating]++;
     if(rating==='again'&&repeats<2)queue.splice(Math.min(queue.length,i+4),0,{q,repeats:repeats+1});
-    await event(q.skill,q.id,rating!=='again',q.hint||q.back);i++;draw();
+    await event(q.skill,q.id,rating!=='again',q.hint||q.back,'review');i++;draw();
    },'rate-'+rating);
    add(b,el('strong',label),el('small',next.days?next.days+' d':'10 min'));rates.append(b);
   });
@@ -558,12 +564,12 @@ function grammarCards(){
 function reviewGroups(){
  const allWords=studyWords(),wordIndex=new Map(allWords.map(w=>[w.id,w]));
  const current=[...levelWords(),...Object.values(state.customWords||{})].map(wordCard);
- const study=[...grammarCards(),...StudioCourse.units.filter(u=>u.level===state.level).flatMap(u=>u.questions.filter(q=>q.skill!=='Hören').map(cardFromQuestion)),...StudioWorkbook.units.filter(u=>u.level===state.level).flatMap(u=>u.questions.map(cardFromQuestion)),...StudioReader.questions.filter(q=>q.level===state.level&&q.skill==='Lesen').map(cardFromQuestion),...StudioCoach.items.filter(q=>q.level===state.level).map(cardFromQuestion),...StudioExtension.forLevel(state.level).flatMap(m=>m.questions.filter(q=>q.skill!=='Hören').map(cardFromQuestion))];
+ const study=[...grammarCards(),...StudioAtlas.forLevel(state.level).flatMap(n=>n.questions.filter(q=>q.skill!=='Hören').map(cardFromQuestion)),...StudioCourse.units.filter(u=>u.level===state.level).flatMap(u=>u.questions.filter(q=>q.skill!=='Hören').map(cardFromQuestion)),...StudioWorkbook.units.filter(u=>u.level===state.level).flatMap(u=>u.questions.map(cardFromQuestion)),...StudioReader.questions.filter(q=>q.level===state.level&&q.skill==='Lesen').map(cardFromQuestion),...StudioCoach.items.filter(q=>q.level===state.level).map(cardFromQuestion),...StudioExtension.forLevel(state.level).flatMap(m=>m.questions.filter(q=>q.skill!=='Hören').map(cardFromQuestion))];
  const known=[];
  for(const [key,c] of Object.entries(state.cards)){
   if(!Number.isFinite(c.due))continue;
   if(wordIndex.has(key)){known.push(wordCard(wordIndex.get(key)));continue}
-  const extra=StudioExtension.find(key);if(extra){known.push(cardFromQuestion(extra));continue}
+  const extra=StudioAtlas.find(key)||StudioExtension.find(key);if(extra){known.push(cardFromQuestion(extra));continue}
   const match=/^review:([^:]+):(.+)$/.exec(key);if(!match)continue;
   const q=resolveQuestion(match[1],match[2]);if(q)known.push(cardFromQuestion(q));
  }
@@ -589,7 +595,98 @@ function reviewCenter(){
  note('Ratings update the same private learning profile and sync automatically.'));
 }
 function grammar(){
- add(body,row(btn('Saved grammar',savedGrammar,'primary')));GrammarStudio.render({body,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck,aiButton,topicDetail,openUnit});
+ add(body,row(btn('Saved grammar',savedGrammar,'primary')));GrammarStudio.render({body,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck,aiButton,topicDetail,openUnit,atlasLinks:ref=>atlasLinks(atlasGraph.linkedCompetencies(ref),'Connected learning competencies')});
+}
+// The learning atlas is derived from existing encrypted answer history.
+function openAtlasResource(node){
+ if(!node)return;
+ if(DATA.levels.includes(node.level)){state.level=node.level;save()}
+ if(node.type==='unit'){const u=StudioCourse.units.find(x=>x.id===node.ref);if(u)openUnit(u)}
+ else if(node.type==='lesson'){const m=StudioExtension.find(node.ref)||StudioExtension.modules.find(x=>x.id===node.ref);if(m?.writing)openExtension(m);else{readerUnit=node.ref;go('Reader')}}
+ else if(node.type==='grammar'){
+  const q=resolveQuestion('Grammatik',node.id),d=el('dialog','','grammar-dialog');if(!q)return;
+  add(d,row(el('h2',node.title),btn('Close',()=>d.close())),note(StudioReview.explanations[Number(node.id.slice(5))]||''),el('p',node.rule),el('p',node.example,'st-output'),row(btn('Practice rule',()=>{d.close();quiz([q],{title:node.title})},'primary'),btn('Flashcard',()=>{d.close();reviewDeck([cardFromQuestion(q)],node.title)})),atlasLinks(atlasGraph.linkedCompetencies(node.id),'Connected competencies'));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+ }
+ else if(node.type==='competency')atlasDetail(node);
+}
+function atlasLinks(nodes,title='Related competencies'){
+ const links=[...new Map((nodes||[]).filter(Boolean).map(n=>[n.id,n])).values()];if(!links.length)return null;
+ return add(el('div','','atlas-links'),el('strong',title),add(el('div','','atlas-link-row'),...links.map(n=>btn(n.level+' · '+n.title,()=>atlasDetail(n),'atlas-link'))));
+}
+function atlasLevelCard(level){
+ const summary=StudioAtlas.overview(level,state),complete=summary.filter(r=>r.correct===r.total).length,observed=summary.reduce((a,r)=>a+r.seen,0),total=summary.reduce((a,r)=>a+r.total,0);
+ return add(el('section','','card atlas-summary'),row(el('span',level,'level-chip'),el('strong','Competency pathway')),el('h3',complete+' / '+summary.length+' competencies demonstrated in current tasks'),progressBar(Math.round(100*observed/Math.max(1,total)),'Competency assessment coverage'),note(observed+' / '+total+' assessment items attempted. Open the map to study or review individual skills.'),
+ row(btn('Start competency diagnostic',()=>atlasSession(level,true),'primary'),btn('Explore learning map',()=>go('Wissen'))));
+}
+function atlasSession(level,diagnostic=false){
+ const qs=StudioAtlas.plan(level,state,{limit:10,diagnostic});
+ quiz(qs,{title:level+(diagnostic?' · Competency diagnostic':' · Connected practice'),onDone:()=>{activeQuiz=false;render()}});
+}
+function atlasProgressCard(){
+ return card(el('h2','Competency evidence by level'),note('Evidence comes from checked assessment answers; flashcard ratings and self-practice are separate. Repeated success means correct answers at least 24 hours apart, not a certified CEFR result. Self-practice is counted separately.'),
+ ...DATA.levels.map(level=>{
+  const rs=StudioAtlas.overview(level,state),assessed=rs.reduce((a,r)=>a+r.seen,0),correct=rs.reduce((a,r)=>a+r.correct,0),total=rs.reduce((a,r)=>a+r.total,0),retained=rs.filter(r=>r.status==='Repeated success').length;
+  return add(el('div','','atlas-progress-level'),row(el('strong',level),note(correct+' / '+total+' latest correct · '+retained+' skills with repeated success')),progressBar(Math.round(100*assessed/Math.max(1,total)),level+' assessment coverage'),btn('Open '+level+' map',()=>{state.level=level;save();go('Wissen')},'subtle-button'));
+ }));
+}
+function atlasCatalogue(){
+ const filter=el('select'),search=el('input'),status=el('select'),grid=el('div','','atlas-grid'),summary=note('');
+ filter.setAttribute('aria-label','Competency strand');status.setAttribute('aria-label','Competency status');search.type='search';search.placeholder='Search competencies, examples or rules';
+ [['','All skill strands'],...Object.entries(StudioAtlas.strands).map(([id,x])=>[id,x.label])].forEach(([id,title])=>{let o=el('option',title);o.value=id;filter.append(o)});
+ ['All statuses','Not assessed','Needs review','In progress','Demonstrated in these tasks','Repeated success'].forEach((label,i)=>{let o=el('option',label);o.value=i?label:'';status.append(o)});
+ function draw(){
+  grid.replaceChildren();
+  const results=StudioAtlas.overview(state.level,state).filter(r=>(!filter.value||r.node.strand===filter.value)&&(!status.value||r.status===status.value)&&(!search.value.trim()||norm(r.node.title+' '+r.node.guide+' '+r.node.example).includes(norm(search.value))));
+  summary.textContent=results.length+' competencies · '+state.level;
+  for(const r of results){
+   const n=r.node,b=btn('',()=>atlasDetail(n),'atlas-tile');
+   add(b,el('span',StudioAtlas.strands[n.strand].label,'atlas-strand'),el('strong',n.title),el('span',r.status,'atlas-status '+atlasTone(r)),progressBar(Math.round(100*r.correct/Math.max(1,r.total)),n.title+' latest correct'),note(r.correct+'/'+r.total+' latest correct'+(r.selfPracticed?' · Self-practice done':'')));grid.append(b);
+  }
+  if(!results.length)grid.append(note('No matching competencies. Clear the filters.'));
+ }
+ filter.onchange=status.onchange=search.oninput=draw;draw();
+ const counts=atlasGraph.counts;
+ return add(el('section','','atlas-catalogue'),card(el('h2','Connected learning pathway'),note('10 skill strands at each level · '+counts.competency+' competencies · '+StudioAtlas.questions.length+' targeted assessment items. Each competency connects to foundations, applied lessons and reference rules.'),row(btn('Start competency diagnostic',()=>atlasSession(state.level,true),'primary'),btn('Adaptive connected practice',()=>atlasSession(state.level,false)))),search,row(filter,status),summary,grid);
+}
+function atlasTone(r){return r.weak?'atlas-weak':r.status==='Repeated success'?'atlas-retained':r.correct===r.total?'atlas-good':r.seen?'atlas-learning':'atlas-new'}
+function atlasDetail(initial){
+ if(!initial)return;
+ const d=el('dialog','','grammar-dialog atlas-dialog');
+ function show(n){
+  d.replaceChildren();const r=StudioAtlas.stats(n,state);
+  const close=()=>d.close(),related=(xs)=>add(el('div','','atlas-link-row'),...xs.map(x=>btn(x.level+' · '+x.title,()=>show(x),'atlas-link')));
+  const deps=n.requires.map(id=>StudioAtlas.byId.get(id)).filter(Boolean),next=StudioAtlas.competencies.filter(x=>x.requires.includes(n.id));
+  const graph=add(el('section','','atlas-path'),el('h3','Learning connections'),
+   deps.length?add(el('div','','atlas-path-section'),el('span','Builds on','atlas-edge-label'),related(deps)):null,
+   add(el('div','','atlas-current-node'),el('span',n.level+' · '+StudioAtlas.strands[n.strand].label,'eyebrow'),el('strong',n.title)),
+   next.length?add(el('div','','atlas-path-section'),el('span','Prepares you for','atlas-edge-label'),related(next)):null);
+  const solution=el('details');add(solution,el('summary','English meaning'),el('p',n.translation));
+  const review=()=>{close();reviewDeck(n.questions.filter(q=>q.mode!=='listen').map(cardFromQuestion),n.title,{onDone:()=>{render();atlasDetail(n)}})};
+  const practice=()=>{close();quiz(StudioCourse.practiceOrder(n.questions,state),{title:n.level+' · '+n.title,onDone:()=>{render();atlasDetail(n)}})};
+  const rules=atlasGraph.neighbors(n.id).filter(e=>e.node.type==='grammar').map(e=>e.node);
+  const ruleList=add(el('div','','atlas-rule-list'),...rules.map(g=>{const x=el('details');add(x,el('summary',g.title),note(StudioReview.explanations[Number(g.id.slice(5))]||''),el('p',g.rule),el('p',g.example,'st-output'),btn('Practice this rule',()=>{close();quiz([resolveQuestion('Grammatik',g.id)],{title:g.title,onDone:()=>{render();atlasDetail(n)}})},'subtle-button'));return x}));
+  const tables=atlasGraph.neighbors(n.id).filter(e=>e.node.type==='table').map(e=>GrammarStudio.tables.find(t=>t.id===e.node.ref)).filter(Boolean);
+  const tableSection=tables.length?card(el('h3','Interactive form tables'),...tables.map(t=>{
+   const details=el('details'),table=el('table','','atlas-paradigm'),head=el('tr');t.cols.forEach(v=>head.append(el('th',v)));table.append(head);
+   const qs=[];
+   t.rows.forEach((r,i)=>{const tr=el('tr');r.forEach((cell,j)=>{tr.append(el(j?'td':'th',cell));if(j&&cell!=='—'&&t.id!=='prep'){const q=GrammarStudio.tableQuestion('table:'+t.id+':'+i+':'+(j-1));if(q)qs.push(q)}});table.append(tr)});
+   add(details,el('summary',t.title),note(t.desc),add(el('div','','atlas-table-scroll'),table),qs.length?btn('Practice table forms',()=>{close();quiz(StudioKnowledge.prioritize(qs,state).slice(0,16),{title:t.title,onDone:()=>{render();atlasDetail(n)}})},'subtle-button'):null);return details
+  })):null;
+  const u=StudioCourse.units.find(u=>u.id===n.unitId);
+  const openRelated=fn=>{document.querySelectorAll('dialog.grammar-dialog[open]').forEach(x=>x.close());if(d.open)d.close();fn()};
+  const resources=u?card(el('h3','Apply this skill in context'),btn(u.title,()=>openRelated(()=>{state.level=u.level;save();openUnit(u)}),'primary'),...StudioExtension.forUnit(u.id).map(m=>btn(m.title,()=>openRelated(()=>{state.level=m.level;save();openExtension(m)}),'subtle-button'))):null;
+  const practiceBox=el('input');practiceBox.type='checkbox';practiceBox.checked=r.selfPracticed;
+  const mark=btn(r.selfPracticed?'Self-practice recorded':'Record self-practice',async()=>{
+   if(!practiceBox.checked)return;const ok=await event('AtlasPractice',n.practiceId,true,'Self-reported practice','self-practice');if(ok)show(n)
+  },'primary');mark.disabled=!practiceBox.checked||r.selfPracticed;practiceBox.onchange=()=>{mark.disabled=!practiceBox.checked||r.selfPracticed};
+  add(d,row(el('span',n.level+' · '+StudioAtlas.strands[n.strand].label,'level-chip'),btn('Close',close)),el('h2',n.title),
+   add(el('div','','atlas-evidence'),el('span',r.status,'atlas-status '+atlasTone(r)),note(r.correct+'/'+r.total+' latest correct · '+r.retained+' with repeat success'),progressBar(Math.round(100*r.correct/Math.max(1,r.total)),'Competency evidence')),
+   card(el('h3','Learn the skill'),el('p',n.guide),el('p',n.example,'st-output atlas-example'),solution,btn('Listen to example',()=>speakWord(n.example),'subtle-button')),
+   row(btn('Practice competency',practice,'primary'),n.questions.some(q=>q.mode!=='listen')?btn('Flashcards',review):null),
+   card(el('h3','Independent practice'),note(n.practice),add(el('label','','atlas-self-check'),practiceBox,el('span','I completed and checked this practice.')),mark,note('Self-reported practice is not an assessed answer.')),
+   graph,rules.length?card(el('h3','Reference rules'),ruleList):null,tableSection,resources);
+ }
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);show(initial);d.showModal();
 }
 // The map connects existing lessons. Study history remains in the normal profile state.
 function knowledge(){
@@ -608,7 +705,7 @@ function knowledge(){
   });
  }
  search.oninput=draw;
- add(body,el('h1','Knowledge map'),note('Explore connected grammar topics and vocabulary themes. Progress reflects your recorded answers.'),search,
+ add(body,sectionHeading('Knowledge map','Explore the linked competencies from A1 to C2. Your progress comes from observed answers, not estimated proficiency.'),levelRail(),atlasCatalogue(),el('h2','Grammar reference map'),search,
   card(el('h2','Adaptive practice'),note('Combines vocabulary, case forms and grammar, prioritizing unresolved mistakes and due cards.'),
    row(levelSelect(),btn('Start adaptive practice',mixedAdaptivePractice,'primary'))),list,
   el('h2','Vocabulary connections'),add(el('div','','grammar-grid'),...StudioLearning.themes.map(t=>{
@@ -621,7 +718,7 @@ function themeDetail(theme,linked){
  add(d,row(el('h2',theme.title),btn('Schließen',()=>d.close())),note('Curated words from the local dictionary. Select a word for its forms and examples.'),
   row(btn('Practice these words',()=>{d.close();quiz(StudioKnowledge.prioritize(linked.map(questionWord),state).slice(0,12))},'primary'),
    btn('Flip cards',()=>{d.close();reviewDeck(linked.map(wordCard),theme.title)})));
- const connections=StudioKnowledge.linkedTopics(theme.id);if(connections.length)add(d,el('h3','Connected grammar'),row(...connections.map(t=>btn(t.title,()=>{d.close();topicDetail(t)}))),aiButton('Practice topic vocabulary',theme.title+': '+linked.slice(0,7).map(wordName).join(', '),d));
+ const connections=StudioKnowledge.linkedTopics(theme.id);const competencies=atlasGraph.linkedCompetencies('theme:'+theme.id).filter(n=>n.level===state.level);if(competencies.length)add(d,atlasLinks(competencies,'Competencies using this vocabulary'));if(connections.length)add(d,el('h3','Connected grammar'),row(...connections.map(t=>btn(t.title,()=>{d.close();topicDetail(t)}))),aiButton('Practice topic vocabulary',theme.title+': '+linked.slice(0,7).map(wordName).join(', '),d));
  const list=el('div','','st-list');
  linked.forEach(w=>list.append(btn(wordName(w)+' · '+w.en+' · '+w.level,()=>{d.close();wordDetail(w)},'grammar-tile')));
  d.append(list);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
@@ -678,7 +775,7 @@ function questions(){
 }
 function practice(){
  add(body,sectionHeading('Practice center','Build confidence with a focused skill or mixed session.'),levelRail(),add(el('div','','action-grid'),actionTile('Continue course','Situations, grammar and phrases','▤',()=>openUnit(StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state)),'tone-mint'),actionTile('Personal coach','Choose 5, 10 or 15 activities','▷',()=>go('Coach'),'tone-blue'),actionTile('Reading and listening','Practice a full passage','R',()=>openReader(StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state)),'tone-mint')),row(btn('Alle fälligen Karten',dueReview,'primary'),btn('Grammatik-Karten',()=>reviewDeck(grammarCards(),'Grammatik')),btn('Wortkarten',flash),btn('Zufällige Wörter',()=>flash(shuffle(levelWords()).slice(0,30))),btn('Gemerkte Wörter',()=>flash(studyWords().filter(w=>state.saved[w.id])))),
- card(el('h2','Contextual case practice'),note('Choose der, die, das, den, dem or des in complete sentences using available noun forms.'),btn('Practice articles in context',caseSession,'primary')),
+ atlasLevelCard(state.level),card(el('h2','Contextual case practice'),note('Choose der, die, das, den, dem or des in complete sentences using available noun forms.'),btn('Practice articles in context',caseSession,'primary')),
  card(el('h2','Original exercise workbook'),note('Structured original exercises across A1–C2, with explanations and progress tracking.'),btn('Open workbook',()=>go('Workbook'),'primary')),
  card(el('h2','Reading practice'),note('Read a text at your selected level and answer comprehension questions.'),btn('Start reading',()=>quiz(shuffle(DATA.reading.filter(r=>r.level===state.level)).map(r=>({skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}))), 'primary')),
  card(el('h2','Gemischter Test'),note('10 Aufgaben zu Wortschatz, Grammatik und Lesen.'),btn('Test starten',()=>quiz(questions()),'primary')),
@@ -688,7 +785,7 @@ function practice(){
 }
 function workbook(){
  add(body,el('h1','Exercise workbook'),note('Original A1–C2 units and structured exercises for every grammar lesson. Practice, flip cards, review your mistakes, or ask the optional local tutor. Written answers use reference examples rather than exhaustive grading.'),...StudioWorkbook.units.map(u=>{
-  const done=u.questions.filter(q=>state.events.some(e=>e.id===q.id&&e.ok)).length,p=el('progress');p.max=u.questions.length;p.value=done;
+  const done=u.questions.filter(q=>state.events.some(e=>e.id===q.id&&e.ok&&e.mode!=='review')).length,p=el('progress');p.max=u.questions.length;p.value=done;
   const allGrammar=GrammarStudio.chapters.filter(g=>g.level===u.level).map(g=>({skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule}));
   const gs=StudioKnowledge.mastery(allGrammar,state);
   return add(el('div','','card workbook-card'),el('strong',u.level+' · '+u.title),note(done+' / '+u.questions.length+' workbook activities completed'),p,
@@ -726,22 +823,22 @@ function quiz(qs,options={}){
   const reveal=btn('Show answer',()=>submit(true),'subtle-button');
   async function submit(revealed){
    if(checked||(!revealed&&!value.trim()))return;
-   checked=true;const ok=!revealed&&answers.some(a=>norm(a)===norm(value));
+   checked=true;const isAtlas=!!StudioAtlas.find(q.id),ok=!revealed&&(isAtlas?StudioAtlas.correct(q,value):answers.some(a=>norm(a)===norm(value)));
    if(ok)score++;else missed.push(q);
    check.disabled=true;reveal.disabled=true;
    const saved=await event(q.skill,q.id,ok,q.hint||answers[0]);
    if(!activeQuiz)return;
    if(saved)checkpoint(i+1);
    feedback.className='quiz-feedback '+(ok?'good':'bad');feedback.hidden=false;feedback.setAttribute('role','status');
-   add(feedback,!saved?note('Could not save this answer locally. Export a backup from Progress before closing.'):null,el('strong',ok?'Correct!':revealed?'Reference answer':q.reference?'Compare with the reference':'Not quite'),!ok?el('p',answers[0],'reference-answer'):null,note(q.hint||''));
+   add(feedback,!saved?note('Could not save this answer locally. Export a backup from Progress before closing.'):null,el('strong',ok?'Correct!':revealed?'Reference answer':q.reference?'Compare with the reference':'Not quite'),!ok?el('p',answers[0],'reference-answer'):null,note(isAtlas?StudioAtlas.explain(q,value,ok,revealed):(q.hint||'')));
    if(q.kind==='passage'&&q.mode==='listen')add(feedback,add(el('details','','quiz-passage'),el('summary','Show transcript'),el('p',q.passage,'reader-passage')));
    if(q.reference&&!ok&&!revealed){
     add(feedback,note('A different German phrasing may also be correct. The offline exercise checks this reference answer; ask the local tutor if you want feedback on alternatives.'));
    }
-   for(const [b,c] of choiceButtons){b.disabled=true;if(answers.some(a=>norm(a)===norm(c)))b.classList.add('correct-choice');else if(c===value)b.classList.add('wrong-choice')}
+   for(const [b,c] of choiceButtons){b.disabled=true;if(isAtlas?StudioAtlas.correct(q,c):answers.some(a=>norm(a)===norm(c)))b.classList.add('correct-choice');else if(c===value)b.classList.add('wrong-choice')}
    if(input)input.disabled=true;lockOrder();
    check.hidden=true;reveal.hidden=true;next.hidden=false;support.hidden=false;
-   support.append(btn('Review as flashcard',()=>reviewDeck([cardFromQuestion(q)],'Question review')),btn('✦ Explain my answer',()=>answerTutor(q,value,ok,revealed),'ai-action'));
+   support.append(...atlasGraph.forQuestion(q).slice(0,2).map(n=>btn('Study: '+n.title,()=>atlasDetail(n),'subtle-button')),btn('Review as flashcard',()=>reviewDeck([cardFromQuestion(q)],'Question review')),btn('✦ Explain my answer',()=>answerTutor(q,value,ok,revealed),'ai-action'));
    next.focus({preventScroll:true});
   }
   if(isOrder){
@@ -760,7 +857,7 @@ function quiz(qs,options={}){
   }else if(choices)for(const c of choices){const b=btn(c,()=>{if(checked)return;value=c;choiceButtons.forEach(([x])=>{x.classList.toggle('chosen',x===b);x.setAttribute('aria-pressed',String(x===b))});check.disabled=false},'quiz-choice');b.setAttribute('aria-pressed','false');choiceButtons.push([b,c]);choiceArea.append(b)}
   else if(input){input.oninput=()=>{value=input.value;check.disabled=!value.trim()};input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();check.click()}}}
   add(body,add(el('header','','session-header'),row(btn('← Exit',()=>{if(confirm('End this session? Completed answers stay saved.'))finish()},'subtle-button'),el('span',(i+1)+' / '+qs.length,'session-count')),progressBar(100*i/qs.length,'Session progress')),
-   add(el('section','','quiz-card'),el('span',StudioEnglish.translate(q.skill),'level-chip'),el('h2',title,'quiz-title'),passagePanel,q.kind==='dialog'?add(el('div','','dialogue-surface'),el('span',q.partner,'dialogue-partner'),el('p',q.prompt,'dialogue-message'),note('Your goal: '+q.goal)):el('p',isOrder?'Build the German sentence:\n'+q.prompt:q.prompt,'quiz-prompt st-output'),q.audio?row(btn('▶ Listen',()=>speakWord(q.audio),'listen-control'),q.kind==='passage'?btn('Slower',()=>speakWord(q.audio,.70),'subtle-button'):null):null,isOrder?orderArea:choices?choiceArea:input,keyboard,feedback,row(check,reveal,next),support,btn('✦ Ask for a hint',()=>hintTutor(q),'subtle-button')));
+   add(el('section','','quiz-card'),el('span',StudioEnglish.translate(q.skill),'level-chip'),...atlasGraph.forQuestion(q).slice(0,1).map(n=>el('span',n.level+' · '+StudioAtlas.strands[n.strand].label,'atlas-tag')),el('h2',title,'quiz-title'),passagePanel,q.kind==='dialog'?add(el('div','','dialogue-surface'),el('span',q.partner,'dialogue-partner'),el('p',q.prompt,'dialogue-message'),note('Your goal: '+q.goal)):el('p',isOrder?'Build the German sentence:\n'+q.prompt:q.prompt,'quiz-prompt st-output'),q.audio?row(btn('▶ Listen',()=>speakWord(q.audio),'listen-control'),q.kind==='passage'?btn('Slower',()=>speakWord(q.audio,.70),'subtle-button'):null):null,isOrder?orderArea:choices?choiceArea:input,keyboard,feedback,row(check,reveal,next),support,btn('✦ Ask for a hint',()=>hintTutor(q),'subtle-button')));
  }
  draw();
 }
@@ -768,7 +865,7 @@ function mistakes(){
  const list=Object.values(state.mistakes).sort((a,b)=>b.at-a.at),qs=list.map(m=>resolveQuestion(m.skill,m.id)).filter(Boolean);
  add(body,el('h1','Mistake notebook'),note(list.length+' items to revisit'),qs.length?row(btn('Retry mistakes',()=>quiz(StudioKnowledge.prioritize(qs,state).slice(0,30)),'primary'),btn('Mistake flashcards',()=>reviewDeck(qs.map(cardFromQuestion),'Mistake review')),aiButton('My weak areas','Review my current mistakes and suggest a short practice plan.')):null);
  if(!list.length)body.append(note('No unresolved mistakes.'));
- for(const m of list){const q=resolveQuestion(m.skill,m.id);body.append(card(el('strong',m.skill),q?el('p',q.prompt,'st-output'):null,q?.goal?note('Goal: '+q.goal):null,note(m.expected),q?row(btn('Retry',()=>quiz([q]),'primary'),btn('Flashcard',()=>reviewDeck([cardFromQuestion(q)],'Mistake review')),aiButton('Explain mistake',q.prompt+' · Correct answer: '+q.answer+' · '+q.hint)):null));}
+ for(const m of list){const q=resolveQuestion(m.skill,m.id);body.append(card(el('strong',m.skill),q?el('p',q.prompt,'st-output'):null,q?.goal?note('Goal: '+q.goal):null,note(m.expected),q?row(btn('Retry',()=>quiz([q]),'primary'),btn('Flashcard',()=>reviewDeck([cardFromQuestion(q)],'Mistake review')),...atlasGraph.forQuestion(q).slice(0,2).map(n=>btn('Study '+n.title,()=>atlasDetail(n))),aiButton('Explain mistake',q.prompt+' · Correct answer: '+q.answer+' · '+q.hint)):null));}
 }
 function progress(){
  let skills=StudioCoach.skills;
@@ -777,13 +874,13 @@ function progress(){
  let max=Math.max(1,...days.map(d=>d.count));
  let chart=el('div','','st-chart');days.forEach(d=>{let bar=el('div','','chart-bar');bar.style.height=(8+92*d.count/max)+'px';chart.append(add(el('div','','chart-day'),el('strong',String(d.count)),bar,el('small',d.label)))});
  body.append(card(el('h2','Letzte 7 Tage'),chart),card(el('h2','Course progress'),...DATA.levels.map(l=>{const units=StudioCourse.units.filter(u=>u.level===l).map(unitStats),c=units.reduce((a,b)=>a+b.correct,0),t=units.reduce((a,b)=>a+b.total,0);return add(el('div','','level-progress-row'),el('strong',l),progressBar(Math.round(c/t*100),l+' course progress'),note(c+'/'+t))})),smartPlan());
- body.append(card(el('h2','Real-life mission progress'),...DATA.levels.map(l=>{const ms=StudioCoach.stats(StudioCoach.items.filter(q=>q.level===l),state);return add(el('div','','level-progress-row'),el('strong',l),progressBar(Math.round(ms.correct/ms.total*100),l+' mission progress'),note(ms.correct+'/'+ms.total))})));
+ body.append(atlasProgressCard(),card(el('h2','Real-life mission progress'),...DATA.levels.map(l=>{const ms=StudioCoach.stats(StudioCoach.items.filter(q=>q.level===l),state);return add(el('div','','level-progress-row'),el('strong',l),progressBar(Math.round(ms.correct/ms.total*100),l+' mission progress'),note(ms.correct+'/'+ms.total))})));
  body.append(card(el('h2','Reading, listening and writing'),...DATA.levels.map(l=>{const ts=StudioReader.texts.filter(t=>t.level===l).map(readerStats),c=ts.reduce((a,s)=>a+s.correct,0),total=ts.reduce((a,s)=>a+s.total,0),w=ts.filter(s=>s.written).length;return add(el('div','','reader-progress-row'),el('strong',l),progressBar(Math.round(c/total*100),l+' reading and listening progress'),note(c+'/'+total+' comprehension · '+w+'/'+ts.length+' writing practiced'))})));
  body.append(card(el('h2','Extended curriculum'),...DATA.levels.map(l=>{const ts=StudioExtension.forLevel(l).map(readerStats),c=ts.reduce((a,t)=>a+t.correct,0),total=ts.reduce((a,t)=>a+t.total,0),w=ts.filter(t=>t.written).length;return add(el('div','','reader-progress-row'),el('strong',l),progressBar(Math.round(100*c/Math.max(1,total)),l+' extended practice'),note(c+'/'+total+' exercises · '+w+'/'+ts.length+' writing practiced'))})));
  const graph=StudioKnowledge.recommendedTopics(GrammarStudio.chapters,state);body.append(card(el('h2','Knowledge mastery'),...graph.map(r=>row(btn(r.topic.title,()=>topicDetail(r.topic),'word-open'),note(r.stats.covered+'/'+r.stats.total+' studied · '+(r.stats.accuracy===null?'not assessed':r.stats.accuracy+'%'))))));
  let reviews=Object.values(state.cards).filter(c=>c.rating);
  body.append(card(el('h2','Kartenbewertungen'),row(...[['again','Nochmal'],['hard','Schwer'],['good','Gut'],['easy','Leicht']].map(([r,l])=>el('span',l+' · '+reviews.filter(c=>c.rating===r).length,'review-stat'))),note('Anzahl der Karten nach letzter Bewertung.')));
- skills.forEach(s=>{let e=state.events.filter(x=>x.skill===s),n=e.filter(x=>x.ok).length;body.append(card(el('h2',s),el('div',e.length?Math.round(100*n/e.length)+' %':'—','st-word'),note(n+' von '+e.length+' Versuchen richtig')))});
+ skills.forEach(s=>{let e=state.events.filter(x=>x.skill===s&&x.mode!=='review'),n=e.filter(x=>x.ok).length;body.append(card(el('h2',s),el('div',e.length?Math.round(100*n/e.length)+' %':'—','st-word'),note(n+' von '+e.length+' Versuchen richtig')))});
  let file=el('input');file.type='file';file.accept='.json,application/json';file.hidden=true;
  file.onchange=async()=>{try{let x=JSON.parse(await file.files[0].text());
  if(x.format==='deutsch-studio-backup-v1'){
@@ -1035,6 +1132,7 @@ function sources(){
  add(body,el('h1','Quellen & Datenschutz'),note('Wörterbuch: Apertium English–German (GPL-3.0-or-later). Häufigkeit: FrequencyWords von Hermit Dave / OpenSubtitles (CC BY-SA 4.0). Die Wortlisten wurden gefiltert und nach Häufigkeit gruppiert.'),
  note('Quellen: github.com/apertium/apertium-eng-deu · github.com/hermitdave/FrequencyWords · creativecommons.org/licenses/by-sa/4.0/'),
  add(el('p'),link('Apertium','https://github.com/apertium/apertium-eng-deu'),document.createTextNode(' · '),link('FrequencyWords','https://github.com/hermitdave/FrequencyWords'),document.createTextNode(' · '),link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/')),
+ note('Original A1–C2 competency pathway informed by the Council of Europe CEFR Companion Volume (2020). The curriculum and frequency bands are not an official exam syllabus or certification.'),link('CEFR Companion Volume','https://rm.coe.int/cefr-companion-volume-with-new-descriptors-2020/16809ea0d4'),note('Offline German spelling: dictionary-de (igerman98), GPL-2.0 or GPL-3.0; nspell and is-buffer, MIT. See repository license notices.'),
  note('KI: Qwen2.5, Apache 2.0; ONNX-Konvertierungen von ONNX Community. Laufzeit: Transformers.js (Apache 2.0). Modelldownload benötigt Internet. Browser können Cache löschen; Offline-Nutzung nach Neuladen ist nicht garantiert.'),
  note('Dein Fortschritt bleibt standardmäßig in diesem Browser. Es werden keine Texte an einen KI-Dienst gesendet. Beim Laden sehen CDN und Modellhost die üblichen Verbindungsdaten.'),
  add(el('details'),el('summary','Quellcode der Wörterbuch-Aufbereitung'),el('pre',document.getElementById('st-build-source').textContent)),

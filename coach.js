@@ -99,14 +99,14 @@ const forUnit=id=>items.filter(q=>q.id.startsWith('mission:'+id+':'));
 const find=id=>index.get(id);
 function stats(qs,state){
  const keys=new Set(qs.map(q=>q.skill+'|'+q.id)),latest=new Map();
- for(const e of state.events||[]){const k=e.skill+'|'+e.id;if(keys.has(k)&&(!latest.has(k)||latest.get(k).at<=e.at))latest.set(k,e)}
+ for(const e of state.events||[]){if(e.mode==='review')continue;const k=e.skill+'|'+e.id;if(keys.has(k)&&(!latest.has(k)||latest.get(k).at<=e.at))latest.set(k,e)}
  return {total:keys.size,attempted:latest.size,correct:[...latest.values()].filter(e=>e.ok).length};
 }
 const skills=['Wort','Wortformen','Grammatik','Lesen','Hören','Schreiben','Dialog','Satzbau'];
 // Plan from the selected level, not random global errors. Reserve skill diversity
 // before adding more tasks from the weaker pools. No model or internet needed.
 function plan({pools,state,limit=10,now=Date.now(),random=Math.random}){
- const seen=new Set(),result=[],recent=(state.events||[]).filter(e=>e.at<=now&&e.at>=now-14*86400000);
+ const seen=new Set(),result=[],recent=(state.events||[]).filter(e=>e.mode!=='review'&&e.at<=now&&e.at>=now-14*86400000);
  const available=skills.map(skill=>{
   const qs=(pools[skill]||[]).filter(q=>q.skill===skill);
   const keys=new Set(qs.map(q=>q.skill+'|'+q.id)),history=recent.filter(e=>keys.has(e.skill+'|'+e.id)),n=history.length,accuracy=n?history.filter(e=>e.ok).length/n:null;

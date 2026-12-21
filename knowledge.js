@@ -42,7 +42,7 @@ function topicIdsForQuestion(q){
 }
 function mastery(qs,state){
  const keys=new Set(qs.map(q=>q.skill+'|'+q.id)),attempts=new Map();
- for(const e of state.events||[]){const k=e.skill+'|'+e.id;if(!keys.has(k))continue;const a=attempts.get(k)||[];a.push(!!e.ok);if(a.length>5)a.shift();attempts.set(k,a);}
+ for(const e of state.events||[]){if(e.mode==='review')continue;const k=e.skill+'|'+e.id;if(!keys.has(k))continue;const a=attempts.get(k)||[];a.push(!!e.ok);if(a.length>5)a.shift();attempts.set(k,a);}
  let observed=0,total=0,weak=0;
  for(const q of qs){const k=q.skill+'|'+q.id,a=attempts.get(k);if(!a?.length)continue;observed++;let value=0,weight=0;a.forEach((v,i)=>{value+=Number(v)*(i+1);weight+=i+1});total+=value/weight;if(state.mistakes?.[k]||!a.at(-1))weak++;}
  return {covered:observed,total:qs.length,accuracy:observed?Math.round(100*total/observed):null,weak};

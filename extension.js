@@ -225,12 +225,13 @@ const entries=[
  ['Wer die Differenz verwischt, entzieht der Debatte ___ begriffliche Grundlage.','ihre','entziehen takes dative (der Debatte) and accusative (ihre Grundlage).'],
  'Write a short editorial paragraph challenging a false dichotomy.','Die Kritik an einem bestimmten Verfahren ist nicht mit der Ablehnung seines Ziels gleichzusetzen. Vielmehr ist zu fragen, ob das gewählte Mittel dem Ziel gerecht wird. Andernfalls bleibt die Debatte in einem falschen Gegensatz gefangen.']
 ];
+entries.push(...(typeof module!=='undefined'&&module.exports?require('./workshops.js'):root.StudioWorkshops));
 // Every exercise has a unique ID and a reference/hint. Listening reuses the
 // passage but asks a separate inference-oriented question from the second read item.
-const modules=entries.map(([unitId,slug,title,text,glossary,read,cloze,prompt,sample])=>{
+const modules=entries.map(([unitId,slug,title,text,glossary,read,cloze,prompt,sample,listening])=>{
  const unit=course.units.find(u=>u.id===unitId),level=unit.level,id='extension:'+unitId+':'+slug;
  const qs=read.map(([prompt,answer,b,c,hint],i)=>({id:id+':read:'+i,skill:'Lesen',level,kind:'passage',mode:'read',title,passage:text,prompt,answer,choices:[answer,b,c],hint}));
- const [lp,la,lb,lc,lh]=read[1];qs.push({id:id+':listen',skill:'Hören',level,kind:'passage',mode:'listen',title,passage:text,audio:text,prompt:lp,answer:la,choices:[la,lb,lc],hint:lh});
+ const [lp,la,lb,lc,lh]=listening||read[1];qs.push({id:id+':listen',skill:'Hören',level,kind:'passage',mode:'listen',title,passage:text,audio:text,prompt:lp,answer:la,choices:[la,lb,lc],hint:lh});
  glossary.forEach(([de,en],i)=>{qs.push({id:id+':phrase:'+i,skill:'Wort',level,prompt:'Meaning: '+en,answer:de,hint:de+' — '+en,reference:true});});
  qs.push({id:id+':grammar',skill:'Grammatik',level,prompt:cloze[0],answer:cloze[1],hint:cloze[2]});
  return {id,unitId,level,title,text,glossary,questions:qs,writing:{id:id+':writing',prompt,rubric:['Address all parts of the task','Use appropriate words and grammar','Check sentence structure and register'],sample}};

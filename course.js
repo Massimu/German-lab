@@ -119,14 +119,14 @@ function grammarQuestions(unit,chapters){
 }
 function progress(unit,chapters,state){
  const qs=[...unit.questions,...grammarQuestions(unit,chapters)],keys=new Set(qs.map(q=>q.skill+'|'+q.id)),latest=new Map();
- for(const e of state.events||[]){const k=e.skill+'|'+e.id;if(keys.has(k)&&(!latest.has(k)||latest.get(k).at<=e.at))latest.set(k,e);}
+ for(const e of state.events||[]){if(e.mode==='review')continue;const k=e.skill+'|'+e.id;if(keys.has(k)&&(!latest.has(k)||latest.get(k).at<=e.at))latest.set(k,e);}
  const correct=[...latest.values()].filter(e=>e.ok).length;
  return {total:qs.length,attempted:latest.size,correct,percent:Math.round(100*correct/Math.max(1,qs.length))};
 }
 function nextUnit(level,chapters,state){const list=units.filter(u=>u.level===level);return list.find(u=>progress(u,chapters,state).percent!==100)||list[0];}
 // Prefer outstanding mistakes, then unseen material, then scheduled reviews.
 function practiceOrder(questions,state,now=Date.now(),random=Math.random){
- const latest=new Map();for(const e of state.events||[]){const k=e.skill+'|'+e.id;if(!latest.has(k)||latest.get(k).at<=e.at)latest.set(k,e)}
+ const latest=new Map();for(const e of state.events||[]){if(e.mode==='review')continue;const k=e.skill+'|'+e.id;if(!latest.has(k)||latest.get(k).at<=e.at)latest.set(k,e)}
  return questions.map(q=>{
   const k=q.skill+'|'+q.id,e=latest.get(k),c=state.cards?.[q.skill==='Wort'?q.id:'review:'+q.skill+':'+q.id];
   return {q,score:(state.mistakes?.[k]||e&&!e.ok?40:!e?25:0)+(c&&c.due<=now?5:0)+random()};

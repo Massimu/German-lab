@@ -136,9 +136,9 @@ particularly for advanced grammar, and answers should be checked.
 Select study text to translate, explain, hear, save an expression or bookmark a
 related grammar lesson. Exact dictionary and curated phrase translations are
 available without AI. Native text selection behavior depends on the device.
-The extended curriculum adds 36 original lessons (2 at A1, 2 at A2, 8 each
-at B1/B2/C1/C2), 108 contextual expressions, 252 graded-reference activities,
-and 36 self-assessed guided writing prompts. Original course units are retained.
+The extended curriculum now includes 50 original lessons (4 each at A1/A2, 10 each
+at B1/B2, 11 each at C1/C2), 150 contextual expressions, 364 graded-reference activities,
+and 50 self-assessed guided writing prompts. Original course units are retained.
 The new content participates in adaptive practice, flashcards, mistakes and
 encrypted profile sync. Neither the original frequency bands nor this authored
 curriculum constitute an exhaustive or independently certified CEFR syllabus.
@@ -209,3 +209,40 @@ Spelling resources under `vendor/spelling/`:
   then `npx esbuild node_modules/nspell/lib/index.js --bundle --platform=browser --format=iife --global-name=StudioSpell --minify --outfile=nspell.js`.
   These dependencies are bundled at build time; the installed app uses no
   external spellchecking API and incurs no inference fee.
+
+
+### Competency and content graph
+
+German Studio now includes an original, CEFR-informed competency pathway:
+60 competency lessons (10 strands at each level, A1–C2), 120 targeted assessment
+items, explicit guided explanations, examples, and independent practice.
+Strands cover sentence structure, morphology, vocabulary, reading, listening,
+writing, interaction, mediation, pronunciation/fluency, and register.
+The scope is informed by the Council of Europe CEFR Companion Volume (2020),
+https://rm.coe.int/cefr-companion-volume-with-new-descriptors-2020/16809ea0d4 ;
+the content is original, not an official exam syllabus or certification.
+
+`atlas-content.js` contains authored lessons and constrained assessment items;
+`atlas.js` builds an offline typed graph of competencies, prerequisites,
+grammar rules, reference paradigms, course units, reading workshops, curated
+themes, and every study word. Case-insensitive German surface occurrences (not guaranteed identical word senses)
+link study words to real lesson contexts. Parts of speech, gender, and
+approximate frequency bands label words; semantic themes are only presented
+where curated links exist. A selected level is not proof of proficiency.
+
+Assessment evidence is calculated from existing encrypted profile events by
+unique stable exercise ID: not assessed, in progress, needs review, demonstrated
+on the included tasks, repeated success (correct responses at least 24 hours
+apart). Self-reported production and new flashcard ratings remain separate from graded answers. Historical events without an activity mode are preserved; their original provenance cannot be reconstructed.
+The diagnostic covers each strand of the selected level; adaptive recommendations
+prioritize recent errors and due review, and can recommend a previously weak
+prerequisite without locking advanced learners out of a chosen level.
+No model inference or online service is needed. The same IDs participate in
+normal review, mistakes, quiz restoration and private GitHub synchronization.
+Existing content IDs and personal backups are not migrated or deleted.
+
+The 14 newly added workshops in `workshops.js` provide original longer
+passages, distinct reading/listening tasks, expressions, grammar and writing
+prompts. The model writing examples are concise structural illustrations, not
+full timed exam answers. Listening uses an available German device TTS voice;
+spoken independent practice is self-assessed, not speech-recognition scoring.

@@ -349,15 +349,15 @@ test('guided writing completion contributes to daily practice, separately from c
  assert.equal(l.dailySummary(events,now).Schreibjournal,1);assert.equal(l.dailySummary(events,now).Schreiben,0);
 });
 
-test('extension curriculum adds 36 original linked lessons and 252 stable activities',()=>{
+test('extension curriculum preserves 36 prior lessons and adds 14 original workshops',()=>{
  const E=require('./extension.js'),C=require('./course.js');
- assert.equal(E.modules.length,36);assert.equal(E.questions.length,252);
+ assert.equal(E.modules.length,50);assert.equal(E.questions.length,364);assert.equal(E.modules.filter(m=>!m.id.includes(':workshop-')).length,36);assert.equal(E.questions.filter(q=>!q.id.includes(':workshop-')).length,252);
  assert.equal(new Set(E.questions.map(q=>q.id)).size,E.questions.length);
- for(const l of ['B1','B2','C1','C2']) assert.equal(E.forLevel(l).length,8);
+ for(const [l,n] of Object.entries({A1:4,A2:4,B1:10,B2:10,C1:11,C2:11})) assert.equal(E.forLevel(l).length,n);
  for(const m of E.modules){
   assert.ok(C.units.some(u=>u.id===m.unitId&&u.level===m.level));
   assert.ok(m.text.length>100&&m.writing.sample&&m.writing.prompt&&m.glossary.length===3);
-  assert.equal(m.questions.length,7);
+  assert.equal(m.questions.length,m.id.includes(':workshop-')?8:7);
   for(const q of m.questions){assert.equal(E.find(q.id),q);assert.ok(q.answer&&q.hint);if(q.choices){assert.ok(q.choices.includes(q.answer));assert.equal(new Set(q.choices).size,q.choices.length)}}
  }
 });
@@ -483,4 +483,71 @@ test('historical recovery reads a specific encrypted commit, without modifying G
   assert.deepEqual(await backup.readRevision('me/private','token','abc123',pid,sha),prior);
   await assert.rejects(backup.readRevision('me/private','token','wrong password',pid,sha));assert.equal(writes,0);
  }finally{global.fetch=originalFetch}
+});
+
+test('competency atlas covers all levels and every strand with stable, valid assessments',()=>{
+ const A=require('./atlas'),C=require('./course'),levels=A.levels;
+ assert.equal(A.competencies.length,60);assert.equal(A.questions.length,120);
+ assert.equal(new Set(A.questions.map(q=>q.id)).size,120);
+ const grammar=new Set(globalThis.GrammarStudio.chapters.map(g=>g.id));
+ for(const l of levels){
+  const nodes=A.forLevel(l);assert.equal(nodes.length,10);
+  assert.deepEqual(new Set(nodes.map(n=>n.strand)),new Set(Object.keys(A.strands)));
+  for(const n of nodes){
+   assert.ok(n.guide&&n.example&&n.translation&&n.practice&&C.units.some(u=>u.id===n.unitId));
+   assert.ok(n.grammar.every(g=>grammar.has(g)));
+   for(const q of n.questions){assert.equal(A.find(q.id),q);assert.ok(q.answer&&q.hint);assert.equal(A.correct(q,q.answer),true);if(q.choices){assert.equal(q.choices.length,3);for(const wrong of q.choices.filter(x=>x!==q.answer))assert.equal(A.correct(q,wrong),false)}}
+  }
+ }
+ const visited=new Set(),active=new Set();
+ function visit(n){assert.ok(!active.has(n.id),'prerequisite cycle');if(visited.has(n.id))return;active.add(n.id);for(const id of n.requires){const other=A.byId.get(id);assert.ok(other);assert.ok(levels.indexOf(other.level)<=levels.indexOf(n.level));visit(other)}active.delete(n.id);visited.add(n.id)}
+ A.competencies.forEach(visit);assert.equal(visited.size,60);
+ const q=A.find('atlas:A1:writing:1');assert.equal(A.correct(q,'ich bin müde'),false);assert.match(A.explain(q,'ich bin müde',false),/capitalization or punctuation/);
+});
+test('typed learning graph connects all grammar rules, tables, vocabulary bands and lessons',()=>{
+ const A=require('./atlas'),C=require('./course'),E=require('./extension'),R=require('./reader'),L=require('./learning');
+ const words=data.levels.flatMap(level=>data.vocab[level].map(([id,de,en,type,article])=>({id,de,en,type,article,level})));
+ const graph=A.build({chapters:globalThis.GrammarStudio.chapters,tables:globalThis.GrammarStudio.tables,units:C.units,modules:E.modules,readers:R.texts,themes:L.themes,words});
+ assert.equal(graph.counts.competency,60);assert.equal(graph.counts.grammar,168);assert.equal(graph.counts.table,37);
+ assert.equal(graph.counts.word,words.length);assert.equal(graph.counts.lesson,E.modules.length+R.texts.length);
+ assert.ok(graph.edges.every(e=>graph.nodes.has(e.from)&&graph.nodes.has(e.to)));
+ assert.ok(globalThis.GrammarStudio.chapters.every(g=>graph.linkedCompetencies(g.id).length>0));
+ assert.ok(globalThis.GrammarStudio.tables.every(t=>graph.linkedCompetencies('paradigm:'+t.id).length>0));
+ assert.ok(words.every(w=>graph.wordInfo(w).labels.length&&graph.wordInfo(w).competencies.length));
+ const haus=words.find(w=>w.de==='Haus');assert.ok(haus);assert.ok(graph.wordInfo(haus).contexts.length>0);
+ const q=A.questions[0];assert.equal(graph.forQuestion(q)[0].id,q.nodeId);
+ assert.ok(graph.forQuestion(C.units[0].questions[0]).length);
+ const word=words[0];assert.ok(graph.forQuestion({skill:'Wort',id:word.id}).length);
+ assert.ok(graph.edges.some(e=>e.relation==='appears in passage'));
+});
+test('competency planner distinguishes unassessed, incorrect, demonstrated, repeated and self-reported work',()=>{
+ const A=require('./atlas'),node=A.byId.get(A.compId('A1','syntax')),state={events:[],cards:{},mistakes:{}};
+ const now=Date.UTC(2026,0,10,12),ev=(q,ok,at)=>({skill:q.skill,id:q.id,ok,at});
+ assert.equal(A.stats(node,state).status,'Not assessed');
+ state.events.push({skill:'AtlasPractice',id:node.practiceId,ok:true,at:now});assert.equal(A.stats(node,state).selfPracticed,true);assert.equal(A.stats(node,state).seen,0);
+ state.events.push(...node.questions.map(q=>ev(q,true,now)));assert.equal(A.stats(node,state).status,'Demonstrated in these tasks');
+ state.events.push(...node.questions.map(q=>ev(q,true,now+60000)));assert.equal(A.stats(node,state).retained,0);
+ state.events.push(...node.questions.map(q=>ev(q,true,now+86400000)));assert.equal(A.stats(node,state).status,'Repeated success');
+ state.events.push(ev(node.questions[0],false,now+86401000));assert.equal(A.stats(node,state).status,'Needs review');
+ assert.equal(A.recommendations('A1',state)[0].node.id,node.id);
+ for(const l of A.levels){const qs=A.plan(l,{events:[],cards:{}},{diagnostic:true,limit:10});assert.equal(qs.length,10);assert.equal(new Set(qs.map(q=>q.strand)).size,10);assert.ok(qs.every(q=>q.level===l))}
+ const freshC2=A.plan('C2',{events:[],cards:{}},{limit:10});assert.ok(freshC2.every(q=>q.level==='C2'));
+ const prev=A.byId.get(A.compId('C1','syntax'));const weak={events:[ev(prev.questions[0],false,now)],cards:{}};
+ assert.ok(A.recommendations('C2',weak).some(r=>r.foundation?.id===prev.id));
+ assert.ok(A.plan('C2',weak).some(q=>q.level==='C1'));
+});
+
+test('new review ratings cannot masquerade as assessed competency or erase a tested mistake',()=>{
+ const A=require('./atlas'),S=require('./sync'),Session=require('./session'),C=require('./course'),Coach=require('./coach');
+ const node=A.byId.get(A.compId('A1','syntax')),q=node.questions[0],at=Date.now();
+ const checked={skill:q.skill,id:q.id,at,ok:false,mode:'quiz',eventId:'tested'},rating={skill:q.skill,id:q.id,at:at+10,ok:true,mode:'review',eventId:'rated'};
+ const blank={version:1,level:'A1',events:[],cards:{},saved:{},mistakes:{}};
+ assert.equal(A.stats(node,{...blank,events:[rating]}).seen,0);
+ assert.equal(A.stats(node,{...blank,events:[checked,rating]}).weak,1);
+ const mistake={skill:q.skill,id:q.id,at,expected:q.hint},k=q.skill+'|'+q.id;
+ const merged=S.mergeProgress({...blank,events:[checked],mistakes:{[k]:mistake}},{...blank,events:[rating]});
+ assert.ok(merged.mistakes[k]);assert.equal(merged.events.length,2);
+ const resumed=Session.recoverQuiz({questions:[{skill:q.skill,id:q.id}],index:0,score:0,missed:[],startedAt:at},{...blank,events:[rating]});
+ assert.equal(resumed.index,0);assert.equal(Coach.stats([q],{...blank,events:[rating]}).correct,0);
+ const u=C.units[0],uq=u.questions[0];assert.equal(C.progress(u,globalThis.GrammarStudio.chapters,{...blank,events:[{skill:uq.skill,id:uq.id,ok:true,mode:'review',at}]}).correct,0);
 });

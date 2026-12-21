@@ -29,7 +29,7 @@ function recoverQuiz(q,state){
  // Count that event at most once and return to the next unanswered question.
  const at=q.startedAt||0,events=state.events||[];let index=q.index,score=q.score,missed=[...q.missed];
  while(index<q.questions.length){
-  const item=q.questions[index],e=events.find(e=>e.at>=at&&e.skill===item.skill&&e.id===item.id);
+  const item=q.questions[index],e=events.find(e=>e.mode!=='review'&&e.at>=at&&e.skill===item.skill&&e.id===item.id);
   if(!e)break;
   if(e.ok)score++;else missed.push(item);index++;
  }

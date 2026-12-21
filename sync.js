@@ -20,7 +20,7 @@ function mergeProgress(local,remote){
  merged.events=[...new Map([...remote.events,...local.events].map(e=>[key(e),e])).values()].sort((a,b)=>a.at-b.at).slice(-20000);
  merged.cards={...remote.cards};for(const [id,c] of Object.entries(local.cards||{})){const other=merged.cards[id];if(!other||(c.last||0)>=(other.last||0))merged.cards[id]=c;}
  merged.saved={...remote.saved,...local.saved};merged.customWords={...remote.customWords,...local.customWords};
- merged.mistakes={...remote.mistakes,...local.mistakes};const latest=new Map();for(const e of merged.events)latest.set(e.skill+'|'+e.id,e);
+ merged.mistakes={...remote.mistakes,...local.mistakes};const latest=new Map();for(const e of merged.events)if(e.mode!=='review')latest.set(e.skill+'|'+e.id,e);
  for(const [k,e] of latest)if(e.ok)delete merged.mistakes[k];else{const m=merged.mistakes[k];if(!m)merged.mistakes[k]={skill:e.skill,id:e.id,expected:'Review this activity',at:e.at};}
  merged.aiUses=Math.max(local.aiUses||0,remote.aiUses||0);return merged;
 }
