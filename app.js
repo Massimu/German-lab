@@ -877,52 +877,83 @@ function askLocal({mode,text,topic='',material='',history=[],allowDownload=false
  aiJob={id:++aiSequence,mode,status,answer,error,messages:StudioTutor.buildMessages({mode,text:clean,level:state.level,topic,material,history})};
  busy=true;aiError='';if(aiState==='ready')dispatchAI();else if(aiState==='loading')notifyAI();else loadAI(allowDownload);return true;
 }
+// Keep basic rule edits and dictionary uncertainty separate from AI output.
+function writingReview(value){
+ const base=StudioTutor.localCorrection(value,StudioLearning.writingChecks);
+ return {base,complete:StudioSpelling.check(base.corrected).then(spelling=>({...base,spelling}))};
+}
+function spellingSummary(result){
+ if(!result.available)return 'German spelling dictionary unavailable. Only the basic rules were checked; grammar and meaning are not verified.';
+ if(result.total)return 'Words needing review: '+result.unknown.map(x=>'“'+x.word+'”').join(', ')+(result.total>result.unknown.length?' and '+(result.total-result.unknown.length)+' more':'')+'. These may be misspellings, names or unfamiliar forms. Check the intended meaning before correcting the sentence.'+(result.total===1?' What did you mean by “'+result.unknown[0].word+'”?':'');
+ return 'No unknown words found in the local spelling dictionary. This does not verify sentence grammar or meaning.';
+}
+function writingContext(review){
+ if(!review)return '';
+ const edits=review.edits.map(e=>e.original+' → '+e.replacement+' ('+e.reason+')');
+ return 'Offline writing evidence (not a complete grammar verdict): '+(edits.length?edits.join('; '):'No basic-rule edits.')+' '+spellingSummary(review.spelling);
+}
 function tutorPanel({mode='Erklären',topic='',material='',text='',getText=null,setText=null,auto=false,conversation=false,evidence=''}={}){
  const panel=el('section','','inline-tutor'),status=note(''),output=el('div','','st-output inline-answer'),actions=el('div','','st-row'),history=[],local=el('div','','tutor-evidence'),chatLog=el('div','','tutor-chat');
  const input=getText?null:el('textarea');if(input){input.value=text;input.rows=3;input.maxLength=5000;input.setAttribute('aria-label','Question for local AI')}
  const label=()=>aiState==='ready'?'Ask local AI':aiState==='loading'?'Use loading model':aiCached===true?'Start saved model & ask':aiCached===false?'Download model & ask':'Checking saved model …';
  const send=btn(label(),()=>run(null,false,true),'primary'),cancel=btn('Cancel local AI',()=>stop(),'subtle-button');cancel.hidden=true;
  const setupNote=note('Checking cached model …');
- const copy=btn('Copy answer',async()=>{try{await navigator.clipboard.writeText(output.textContent);status.textContent='Copied.'}catch(_){status.textContent='Select the answer to copy it.'}},'subtle-button');copy.hidden=true;
- const speak=btn('Listen to answer',()=>speakWord(output.textContent),'subtle-button');speak.hidden=true;
+ let lastAnswer='';
+ const copy=btn('Copy answer',async()=>{try{await navigator.clipboard.writeText(lastAnswer);status.textContent='Copied.'}catch(_){status.textContent='Select the answer to copy it.'}},'subtle-button');copy.hidden=true;
+ const speak=btn('Listen to answer',()=>speakWord(lastAnswer),'subtle-button');speak.hidden=true;
  const follow=el('textarea');follow.placeholder='Ask a follow-up question about this explanation …';follow.rows=2;follow.maxLength=1800;follow.hidden=true;
  const applyAI=btn('Apply suggested correction',()=>{},'subtle-button');applyAI.hidden=true;
  const followBtn=btn('Ask follow-up',()=>run(follow.value,true,true),'subtle-button');followBtn.hidden=true;
  function modelText(){
   const m=StudioTutor.MODELS[aiModel];send.textContent=label();setupNote.textContent=aiCached?'Model files saved on this device. Startup after refresh is not a new download. No paid API.':aiState==='ready'?'Model is running. Browser has not confirmed that all files were retained; restarting may require missing files.':aiCached===false?m.label+' · '+m.size+' plus runtime. Only missing files are downloaded after you choose to start. No paid API.':'Checking saved model …';
  }
+ let evidenceSeq=0,reviewCache=null,pendingRun=false;
  function showEvidence(value){
+  const seq=++evidenceSeq;
   local.replaceChildren();if(evidence)local.append(el('strong','Reference-based guidance'),el('p',evidence,'st-output'));
   if(mode==='Korrigieren'&&value){
-   const review=StudioTutor.localCorrection(value,StudioLearning.writingChecks);
-   local.append(el('strong','Immediate offline check'),review.edits.length?el('p',review.corrected,'reference-answer'):note('No issues found by the limited offline rules. This does not prove the text is correct.'));
+   if(reviewCache?.value!==value)reviewCache={value,...writingReview(value)};
+   const review=reviewCache.base;
+   local.append(el('strong','Offline rules & spelling (not AI)'));
+   if(review.edits.length)local.append(note('Rule-based edits only — not a complete correction:'),el('p',review.corrected,'reference-answer'));
+   else local.append(note('No obvious errors matched the basic rules. Checking spelling and word forms …'));
    review.edits.forEach(e=>local.append(note(e.original+' → '+e.replacement+' · '+e.reason)));
    if(review.edits.length&&(setText||input))local.append(btn('Apply offline corrections',()=>{
     const current=String(getText?getText():input.value).trim();
     if(current!==value){status.textContent='Your draft changed. Recheck it before applying corrections.';return}
     if(setText)setText(review.corrected);else input.value=review.corrected;showEvidence(review.corrected);
    },'subtle-button'));
+   const spellingStatus=note('Checking the local German spelling dictionary …');local.append(spellingStatus);local.hidden=false;
+   return reviewCache.complete.then(result=>{if(seq===evidenceSeq)spellingStatus.textContent=spellingSummary(result.spelling);return result});
   }
-  local.hidden=!local.children.length;
+  local.hidden=!local.children.length;return Promise.resolve(null);
  }
  let initialValue=String(getText?getText():input?.value||'').trim();showEvidence(initialValue);
- function run(custom=null,followup=false,explicit=false){
+ status.textContent='Local AI has not answered yet.';
+ async function run(custom=null,followup=false,explicit=false){
   const value=String(custom??(getText?getText():input.value)).trim();
   if(!value){status.textContent='Write or select some text first.';return}
-  if(aiJob||busy){status.textContent='Another local AI request is running. Please wait or cancel it in the requesting panel.';return}
+  if(pendingRun||aiJob||busy){status.textContent='Another local AI request is running. Please wait or cancel it in the requesting panel.';return}
   if(aiCached===null&&aiState!=='ready'){status.textContent='Checking cached model. Please wait a moment.';return}
   const allowDownload=explicit&&aiCached===false&&aiState!=='ready'&&aiState!=='loading';
   if(aiCached===false&&aiState!=='ready'&&aiState!=='loading'&&!allowDownload){status.textContent='Saved model is unavailable. Choose Download model & ask to repair it.';modelText();return}
-  if(!followup)showEvidence(value);
-  output.textContent='';output.hidden=true;copy.hidden=speak.hidden=applyAI.hidden=true;send.disabled=followBtn.disabled=true;cancel.hidden=false;
-  status.textContent='Preparing your request …';
+  output.replaceChildren();output.hidden=true;copy.hidden=speak.hidden=applyAI.hidden=true;send.disabled=followBtn.disabled=true;
   const requestMode=followup?'Erklären':mode;
-  askLocal({mode:requestMode,text:value,topic,material,history,allowDownload,status:t=>{status.textContent=t},answer:t=>{
-   output.hidden=false;output.textContent=t;
-   status.textContent=requestMode==='Korrigieren'&&!StudioTutor.correctionShape(t)?'Model did not return a structured correction. Use the offline check above and treat this as an unverified suggestion.':'Local AI suggestion · verify important details';
+  pendingRun=true;status.textContent='Preparing your request …';
+  let review=null;
+  try{if(!followup&&mode==='Korrigieren'){status.textContent='Checking German spelling before asking the local AI …';review=await showEvidence(value)}else if(!followup)showEvidence(value)}
+  catch(_){/* The model can still answer if spelling is unavailable. */}
+  pendingRun=false;
+  if(panel.isConnected===false){send.disabled=followBtn.disabled=false;return}
+  if(!followup&&mode==='Korrigieren'&&String(getText?getText():input.value).trim()!==value){status.textContent='Draft changed. Ask the tutor again for the current text.';send.disabled=followBtn.disabled=false;return}
+  cancel.hidden=false;
+  const requestMaterial=[material,writingContext(review)].filter(Boolean).join('\n');
+  askLocal({mode:requestMode,text:value,topic,material:requestMaterial,history,allowDownload,status:t=>{status.textContent=t},answer:t=>{
+   lastAnswer=t;output.hidden=false;output.replaceChildren(el('strong','Local AI response'),el('p',t,'st-output'));
+   status.textContent=!followup&&mode==='Korrigieren'&&String(getText?getText():input?.value||'').trim()!==value?'This response is for the earlier draft. Ask again for the current text.':review?.spelling.total?'Unrecognized words remain under review. Do not treat this suggestion as a verified correction.':requestMode==='Korrigieren'&&!StudioTutor.correctionShape(t)?'The AI needs clarification or returned an unstructured suggestion. No verified correction.':'Local AI suggestion · verify important details';
    copy.hidden=speak.hidden=false;send.disabled=followBtn.disabled=false;modelText();cancel.hidden=true;
    const proposed=requestMode==='Korrigieren'?StudioTutor.correctionShape(t):'';
-   if(proposed&&(setText||input)){
+   if(proposed&&!review?.spelling.total&&(setText||input)){
     applyAI.hidden=false;applyAI.onclick=()=>{
      const current=String(getText?getText():input.value).trim();
      if(current!==value){status.textContent='Draft changed after this request. Ask for a new check.';return}
@@ -961,19 +992,24 @@ function hintTutor(q){
 function writingLab(){
  const input=el('textarea');input.placeholder='Write a German sentence here …';input.maxLength=5000;input.value=loadDraft('free-writing').text||'';
  const feedback=el('div','','writing-ai-feedback');const results=el('div','','grammar-content');results.setAttribute('aria-live','polite');
- function check(){
-  results.replaceChildren();let issues=StudioLearning.writingChecks(input.value);
-  if(!issues.length){results.append(note('No issues found by these limited spelling and capitalization rules.'));return}
+ let checkSeq=0;
+ async function check(){
+  const value=input.value,seq=++checkSeq;results.replaceChildren();if(!value.trim()){results.append(note('Write a German sentence first.'));return}
+  const review=writingReview(value),issues=review.base.edits;
   for(const issue of issues){
    results.append(card(el('strong',issue.reason),note(issue.original+' → '+issue.replacement),btn('Apply suggestion',()=>{
     if(input.value.slice(issue.start,issue.start+issue.original.length)!==issue.original){check();return}
     input.setRangeText(issue.replacement,issue.start,issue.start+issue.original.length,'end');saveDraft('free-writing',input.value);check();
    })));
   }
+  const spellStatus=note('Checking spelling with the German dictionary …');results.append(spellStatus);
+  const completed=await review.complete;
+  if(seq!==checkSeq||input.value!==value)return;
+  spellStatus.textContent=spellingSummary(completed.spelling);
  }
- input.oninput=()=>{results.replaceChildren();saveDraft('free-writing',input.value)};
- return card(el('h2','Offline writing check'),note('Checks a small set of common spelling, repetition and capitalization issues. Draft is encrypted on this device. This is not a full grammar review.'),input,
-  row(btn('Check writing',check,'primary'),btn('Correct with local AI',()=>{if(!input.value.trim()){results.textContent='Write a response first.';return}if(busy){results.textContent='A local response is already running.';return}feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:'Writing',getText:()=>input.value,setText:value=>{input.value=value;saveDraft('free-writing',value)},auto:true}))}),btn('Clear text',()=>{input.value='';saveDraft('free-writing','');results.replaceChildren();feedback.replaceChildren()})),results,feedback);
+ input.oninput=()=>{checkSeq++;results.replaceChildren();saveDraft('free-writing',input.value)};
+ return card(el('h2','Offline writing check'),note('Checks basic rules and a bundled German spelling dictionary. Unrecognized words may need clarification. A separate local AI review can help with grammar and meaning. Drafts stay on this device.'),input,
+  row(btn('Check writing',check,'primary'),btn('Correct with local AI',()=>{if(!input.value.trim()){results.textContent='Write a response first.';return}if(busy){results.textContent='A local response is already running.';return}feedback.replaceChildren(tutorPanel({mode:'Korrigieren',topic:'Writing',getText:()=>input.value,setText:value=>{input.value=value;saveDraft('free-writing',value)},auto:true}));feedback.scrollIntoView?.({behavior:'smooth',block:'start'})}),btn('Clear text',()=>{input.value='';saveDraft('free-writing','');results.replaceChildren();feedback.replaceChildren()})),results,feedback);
 }
 async function aiOfflineCheck(output){
  const selected=aiModel,info=await inspectModelCache(selected);if(aiModel!==selected)return;aiCached=info.ready;updateAIIndicator();

@@ -157,6 +157,22 @@ test('offline writing suggestions point to exact original text',()=>{
  assert.ok(issues.some(i=>i.reason==='Repeated word'));
  assert.ok(issues.every(i=>s.slice(i.start,i.start+i.original.length)===i.original));
 });
+test('real bundled German spelling dictionary flags nonsense without inventing meaning',()=>{
+ const vm=require('node:vm'),L=require('./learning.js'),T=require('./tutor-engine.js'),S=require('./spelling.js'),sandbox={};
+ vm.runInNewContext(fs.readFileSync(__dirname+'/vendor/spelling/nspell.js','utf8'),sandbox);
+ const spell=sandbox.StudioSpell(fs.readFileSync(__dirname+'/vendor/spelling/de.aff','utf8'),fs.readFileSync(__dirname+'/vendor/spelling/de.dic','utf8'));
+ const base=T.localCorrection('Es is trup',L.writingChecks);
+ assert.equal(base.corrected,'Es ist trup');
+ assert.equal(base.edits.length,1);assert.equal(base.edits[0].original,'is');
+ const unknown=S.reviewWords(base.corrected,spell);assert.equal(unknown.total,1);assert.equal(unknown.unknown[0].word,'trup');
+ assert.equal(S.reviewWords('Es ist heute sehr kalt. Ich wohne in einem Haus. In den Häusern ist es warm.',spell).total,0);
+ assert.equal(S.reviewWords('Es gibt zwei Zimmer.',spell).total,0);
+ assert.equal(S.reviewWords('Ich bin blorpmxyz.',spell).unknown[0].word,'blorpmxyz');
+ // Names and unusual compounds are warnings, not replacements.
+ assert.equal(S.reviewWords('Meysam ist hier.',spell).unknown[0].word,'Meysam');
+ assert.equal(T.correctionShape('Clarification needed: What does trup mean?'), '');
+ assert.match(T.buildMessages({mode:'Korrigieren',text:'Es is trup'}).at(0).content,/do NOT invent a meaning/);
+});
 test('vocabulary themes link only to available dictionary entries',()=>{
  const l=require('./learning.js');
  const words=[{de:'Haus',id:'1'},{de:'Tür',id:'2'}];

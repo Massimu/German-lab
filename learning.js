@@ -31,6 +31,11 @@ const typos={gibht:'gibt',uwei:'zwei',zimer:'Zimmer',wihnung:'Wohnung',gespräch
 function writingChecks(text){
  const out=[];
  const add=(start,original,replacement,reason)=>out.push({start,original,replacement,reason});
+ // Context-specific correction of English "is" / informal "is" in standard German.
+ for(const m of text.matchAll(/\b(es|er|das|ich|du|wir|ihr)\s+(is)\b/giu)){
+  const proper={es:'ist',er:'ist',das:'ist',ich:'bin',du:'bist',wir:'sind',ihr:'seid'}[m[1].toLowerCase()];
+  add(m.index+m[0].lastIndexOf(m[2]),m[2],proper,'Standard German form of sein with '+m[1]);
+ }
  for(const m of text.matchAll(/\b([\p{L}]+)\s+\1\b/giu))add(m.index,m[0],m[1],'Repeated word');
  for(const m of text.matchAll(/[\p{L}]+/gu)){
   const correction=typos[m[0].toLowerCase()]||({zimmer:'Zimmer',wohnung:'Wohnung',bahnhof:'Bahnhof',fahrkarte:'Fahrkarte',kühlschrank:'Kühlschrank',wasserkocher:'Wasserkocher',zahnarzt:'Zahnarzt'})[m[0]];

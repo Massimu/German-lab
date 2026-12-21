@@ -7,7 +7,7 @@ const MODELS={
  balanced:{id:'onnx-community/Qwen2.5-1.5B-Instruct',revision:'9f9c976052bfb08a20793f0c3013563dc095c966',dtype:'q8',weights:'model_quantized.onnx',size:'about 1.58 GB',label:'More capable · 1.5B'}
 };
 const TASKS={
- Korrigieren:{label:'Correct writing',instruction:'Correct ONLY the learner’s German text. Preserve meaning. Do not write a different example. Format: Corrected: [corrected German sentence(s)]\nChanges: [specific original → correction with brief English reasons]. If correct, say no changes needed.'},
+ Korrigieren:{label:'Correct writing',instruction:'Correct ONLY the actual learner text, preserving meaning. If a word or the intended meaning is unclear, do NOT invent a meaning or claim the sentence is correct. Return Clarification needed: [unknown word and one question about intended meaning], with any certain edits separately. Otherwise format: Corrected: [German sentence(s)]\nChanges: [specific original → correction and short English reasons]. If already correct, explain why. Use offline spelling findings as advisory evidence, not proof.'},
  Übersetzen:{label:'Translate',instruction:'Translate the exact learner text. German to English; English to German. Format: Translation: [translation]\nNote: [brief usage note].'},
  Erklären:{label:'Explain',instruction:'Answer the specific question using the study material. Explain in concise English with a relevant German example and its meaning.'},
  Feedback:{label:'Explain my answer',instruction:'Compare the learner’s actual answer with the provided reference and exercise. Explain the specific difference, or why it is correct. If an alternative may be valid, explain that. Do not invent a different exercise.'},
@@ -31,6 +31,7 @@ function extractAnswer(result){
  return out.replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/<\|im_end\|>[\s\S]*$/,'').replace(/^<\|im_start\|>assistant\s*/i,'').trim();
 }
 function correctionShape(text){
+ if(/(?:clarification needed|unclear meaning|meaning unclear|cannot determine|need clarification|unverständ|unklar)/i.test(String(text||'')))return '';
  const match=String(text||'').match(/(?:^|\n)\s*(?:corrected(?: (?:german|text|sentence))?|korrektur|correct(?:ion|ed version))\s*:\s*([^\n]+(?:\n(?!\s*(?:changes|fehler|explanation|erklärung|reason|änderungen)\s*:)[^\n]+)*)/i);
  return match?match[1].trim():'';
 }

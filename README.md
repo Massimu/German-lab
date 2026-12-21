@@ -184,3 +184,28 @@ granted. Browser storage may still be reclaimed. The lightweight Qwen2.5 0.5B mo
 remains the default; optional Qwen2.5 1.5B q8 (approximately 1.58 GB weights)
 is available in the Tutor model selector, with a large-memory warning. Both
 are pinned local ONNX models. No hosted inference or subscription is required.
+
+
+### Offline writing checks
+
+The writing checker combines a small set of explicit German rules with the
+bundled Hunspell-format German spelling dictionary. Dictionary lookup runs in
+a separate worker, never uploads writing, and marks unrecognized terms as
+possible misspellings, names or unusual forms, not verified errors. The local
+AI receives these findings as advisory context; the actual model response
+is labeled separately. Unrecognized terms are not automatically replaced
+by model suggestions. Spelling is not a full grammar or semantic validator.
+
+Spelling resources under `vendor/spelling/`:
+- `dictionary-de` 3.0.0 (igerman98 by Björn Jacke; GPL-2.0 OR GPL-3.0),
+  https://github.com/wooorm/dictionaries/tree/main/dictionaries/de
+  and https://www.j3e.de/ispell/igerman98/ (original source). The included
+  unmodified Hunspell `de.aff` and `de.dic` are the runtime dictionary data.
+- `nspell` 2.1.5 (MIT), https://github.com/wooorm/nspell, and
+  `is-buffer` (MIT), https://github.com/feross/is-buffer.
+  License notices are included alongside the bundle.
+  To regenerate the browser bundle in a temporary build directory:
+  `npm install --save-exact nspell@2.1.5 esbuild@0.25.12 dictionary-de@3.0.0`
+  then `npx esbuild node_modules/nspell/lib/index.js --bundle --platform=browser --format=iife --global-name=StudioSpell --minify --outfile=nspell.js`.
+  These dependencies are bundled at build time; the installed app uses no
+  external spellchecking API and incurs no inference fee.
