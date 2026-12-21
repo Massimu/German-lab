@@ -28,7 +28,7 @@ const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
  try{
- assert.ok(root.textContent.includes('Welcome, Test learner'));assert.equal(all(root).filter(e=>e.className.includes('journey-step')).length,6);
+ assert.ok(root.textContent.includes('Welcome, Test learner'));assert.equal(all(root).filter(e=>e.className.includes('journey-step')).length,6);assert.ok(all(root).some(e=>e.className.includes('journey-step level-c2')));assert.ok(all(ids['st-nav']).some(e=>e.className.includes('desktop-nav')&&e.textContent.includes('Grammar')));
  ids['studio-search'].click();const search=all(document.body).filter(e=>e.className.includes('search-dialog')&&e.open).at(-1);assert.ok(search);const field=all(search).find(e=>e.type==='search');field.value='Haus';field.oninput();assert.ok(search.textContent.includes('Haus'));press('Close',search);
  press('Start personal practice');assert.ok(root.textContent.includes('Your personal coach'));
  press('5');assert.ok(root.textContent.includes('Start 5 activities'));

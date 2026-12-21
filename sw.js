@@ -2,15 +2,49 @@
 const BASE=new URL(self.registration.scope);
 const PREFIX='deutsch-studio:'+BASE.pathname+':';
 /* BUILD ASSETS START */
-const FINGERPRINT="ca1bc10171937d54e28c8422ee31758420c81c8517c1019343037a0fe286d3cb";
-const ASSETS={"./style.css":"b9aeb96198c0c185412e","./boot.js":"3d5cd16198a7abd51a93","./app.js":"5cbed69ccc4fc3a54a96","./ai-worker.js":"5a4df8a781fc4f4dd698","./backup.js":"5c6a1dbe24d6a5a0e065","./grammar.js":"4b932d8a1d81fb592eb5","./extra-grammar.js":"c524fbb0afee78e49a7e","./advanced-grammar.js":"169b25edb4d4aa709f0a","./knowledge.js":"917667f8f259c30bf73d","./learning.js":"ceef81f89116827e3916","./dictionary.js":"88d8087b1a009f075adc","./lexicon.js":"47b2a242f102213a83d4","./review.js":"8a027d7c9d8202915f72","./device.js":"7b6c87e2e8a8dbc4e18d","./ui-en.js":"e1871b123270c8cf14c1","./sync.js":"de85bd73340cebf13bce","./workbook.js":"d13ab5ac867e8bb16854","./course.js":"e90c3f657b8d725b1dc4","./coach.js":"7979907c61f03f2cdc33","./reader.js":"4868e1749ee2bde1c2fa","./workshops.js":"7eb356ed880919e81915","./extension.js":"390b6767e1ee24028c05","./session.js":"5afbdc4e4d7341d3502e","./tutor-engine.js":"63abcb60db64998cbd65","./atlas-content.js":"c0f674e4b1d5de37eb70","./atlas.js":"75a7db27bd08678d7fb9","./experience.js":"b7754b7c781ac99362a2","./spelling.js":"c3dedeab8a7429628f6e","./spell-worker.js":"298064d2b453d7252fe2","./vendor/spelling/nspell.js":"0861a4dde950e91f7e34","./vendor/spelling/de.aff":"57fdd1b16aac2131003c","./vendor/spelling/de.dic":"b5c781a0cf6f285fb6b9","./manifest.webmanifest":"77265c23fd4c09a20e7f","./assets/icon.svg":"55306d58033e9b99ee4f","./LICENSE":"0ae0485a5bd37a63e636","./data/studio.json":"fc29bb77a4a192928d79","./sources/apertium-eng-deu.eng-deu.dix":"13183a4cb4d437208961"};
+const FINGERPRINT="8b6eacf83bf1570bf7398939f95d0017f8429088d83682036882d834023e4ba3";
+const ASSETS={"./style.css":"dea10b0444bead6589ae","./boot.js":"1fa45f55e96483dd983b","./app.js":"e46f7a71084b351d3218","./ai-worker.js":"5a4df8a781fc4f4dd698","./backup.js":"5c6a1dbe24d6a5a0e065","./grammar.js":"7d1e81972839b8e1fb1d","./extra-grammar.js":"c524fbb0afee78e49a7e","./advanced-grammar.js":"169b25edb4d4aa709f0a","./knowledge.js":"917667f8f259c30bf73d","./learning.js":"ceef81f89116827e3916","./dictionary.js":"88d8087b1a009f075adc","./lexicon.js":"47b2a242f102213a83d4","./review.js":"8a027d7c9d8202915f72","./device.js":"7b6c87e2e8a8dbc4e18d","./ui-en.js":"e1871b123270c8cf14c1","./sync.js":"de85bd73340cebf13bce","./workbook.js":"d13ab5ac867e8bb16854","./course.js":"e90c3f657b8d725b1dc4","./coach.js":"7979907c61f03f2cdc33","./reader.js":"4868e1749ee2bde1c2fa","./workshops.js":"7eb356ed880919e81915","./extension.js":"390b6767e1ee24028c05","./session.js":"5afbdc4e4d7341d3502e","./tutor-engine.js":"63abcb60db64998cbd65","./atlas-content.js":"c0f674e4b1d5de37eb70","./atlas.js":"75a7db27bd08678d7fb9","./experience.js":"b7754b7c781ac99362a2","./spelling.js":"c3dedeab8a7429628f6e","./spell-worker.js":"298064d2b453d7252fe2","./vendor/spelling/nspell.js":"0861a4dde950e91f7e34","./vendor/spelling/de.aff":"57fdd1b16aac2131003c","./vendor/spelling/de.dic":"b5c781a0cf6f285fb6b9","./manifest.webmanifest":"9511b1ec05387fa82a0e","./assets/icon.svg":"55306d58033e9b99ee4f","./LICENSE":"0ae0485a5bd37a63e636","./data/studio.json":"fc29bb77a4a192928d79","./sources/apertium-eng-deu.eng-deu.dix":"13183a4cb4d437208961"};
 /* BUILD ASSETS END */
 const CACHE=PREFIX+'shell-'+FINGERPRINT;
 const assetURL=p=>{const url=new URL(p,BASE);url.searchParams.set('asset',ASSETS[p]);return url.href};
-const FILES=[new URL('./',BASE).href,new URL('./index.html',BASE).href,...Object.keys(ASSETS).map(assetURL),new URL('./assets/icon.svg',BASE).href];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
-// Only app-owned shell caches are cleaned up. Preserve local models and profile data.
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(PREFIX+'shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+const indexURL=new URL('./index.html',BASE).href,rootURL=BASE.href;
+async function verifiedAsset(request,expected){
+ const response=await fetch(request,{cache:'reload'});
+ if(!response.ok)throw Error('Missing app asset');
+ const bytes=await response.clone().arrayBuffer();
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(digest.slice(0,20)!==expected)throw Error('Deployment asset does not match the app shell');
+ return response;
+}
+async function installShell(){
+ // Install atomically: a CDN may briefly serve stale bytes during deployment.
+ // Keep the old shell active until every replacement asset has passed its digest.
+ const cache=await caches.open(CACHE);
+ try{
+  const html=await fetch(new Request(indexURL+'?shell='+FINGERPRINT,{cache:'reload'}));
+  if(!html.ok||!(await html.clone().text()).includes('fingerprint:'+JSON.stringify(FINGERPRINT)))throw Error('App HTML does not match the shell');
+  await cache.put(indexURL,html.clone());await cache.put(rootURL,html);
+  const items=Object.entries(ASSETS);
+  for(let i=0;i<items.length;i+=5)await Promise.all(items.slice(i,i+5).map(async([p,digest])=>{
+   const url=assetURL(p),response=await verifiedAsset(url,digest);
+   if(p==='./assets/icon.svg')await cache.put(new URL(p,BASE).href,response.clone());
+   await cache.put(url,response);
+  }));
+ }catch(e){await caches.delete(CACHE);throw e}
+ await self.skipWaiting();
+}
+async function cleanOldShells(){
+ // Only known caches owned by the UI. Never remove any model/runtime cache,
+ // device storage, localStorage, IndexedDB or private repository contents.
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(k=>k!==CACHE&&(k.startsWith(PREFIX+'shell-')||(k.startsWith(PREFIX)&&/^v\d+$/.test(k.slice(PREFIX.length))))).map(k=>caches.delete(k)));
+}
+self.addEventListener('install',e=>e.waitUntil(installShell()));
+self.addEventListener('activate',e=>e.waitUntil(cleanOldShells().then(()=>self.clients.claim())));
+self.addEventListener('message',e=>{
+ if(e.data?.kind==='studio-shell-info')e.ports?.[0]?.postMessage({fingerprint:FINGERPRINT});
+ if(e.data?.kind==='studio-clean-shell')e.waitUntil(cleanOldShells().then(()=>e.ports?.[0]?.postMessage({fingerprint:FINGERPRINT,clean:true})));
+});
 self.addEventListener('fetch',e=>{
  const r=e.request;
  // AI assets are fetched only on explicit start, pinned and verified before caching.
@@ -36,10 +70,15 @@ self.addEventListener('fetch',e=>{
  if(r.method!=='GET'||new URL(r.url).origin!==self.location.origin)return;
  const url=new URL(r.url);
  if(url.pathname===new URL('./deployment.json',BASE).pathname){e.respondWith(fetch(r,{cache:'no-store'}));return}
- if(r.mode==='navigate'){
-  e.respondWith(fetch(r,{cache:'reload'}).then(response=>{if(response.ok)return response;throw Error('Navigation unavailable')}).catch(()=>caches.open(CACHE).then(c=>c.match(new URL('./index.html',BASE).href))));return;
+ if(r.mode==='navigate'&&(url.pathname===BASE.pathname||url.pathname===new URL(indexURL).pathname)){
+  // An installed worker serves its coherent verified shell, even during a
+  // Pages deployment. The boot updater activates the next complete shell.
+  e.respondWith(caches.open(CACHE).then(async c=>await c.match(indexURL)||fetch(r,{cache:'reload'})));return;
  }
- // Fingerprinted assets cannot accidentally be served from an obsolete shell.
- if(url.searchParams.has('asset')){e.respondWith(caches.open(CACHE).then(c=>c.match(r)).then(v=>v||fetch(r,{cache:'reload'})));return}
+ // Fingerprinted assets must match exactly, not a mutable file at an old URL.
+ if(url.searchParams.has('asset')&&url.pathname.startsWith(BASE.pathname)){
+  const digest=url.searchParams.get('asset');
+  if(/^[a-f0-9]{20}$/.test(digest)){e.respondWith(caches.open(CACHE).then(c=>c.match(r)).then(v=>v||verifiedAsset(r,digest)).catch(()=>Response.error()));return}
+ }
  e.respondWith(fetch(r,{cache:'reload'}).catch(()=>caches.open(CACHE).then(c=>c.match(r)).then(v=>v||Response.error())));
 });

@@ -220,7 +220,7 @@ function render(ctx){
      open(t.title,add(el('div','','grammar-content'),note('English · '+(StudioReview.english[Number(t.id.slice(5))]||t.title)),el('p',StudioReview.explanations[Number(t.id.slice(5))]||'','translation'),el('p',t.rule),(ctx.sentenceText?ctx.sentenceText(t.example,'st-output'):el('p',t.example,'st-output')),ctx.grammarVisual?.(t),row(btn('Übung starten',()=>session([toQ(t)],t.title),'primary'),btn('Karteikarte',()=>flashcards([toQ(t)],t.title)),btn(state.saved['grammar:'+t.id]?'Bookmarked':'Bookmark rule',()=>{state.saved['grammar:'+t.id]=true;save()}),ctx.aiButton('Grammar lesson',t.title+' · '+t.rule+' · '+t.example)),ctx.atlasLinks?.(t.id),related.length?row(...related.map(topic=>btn('Related topic: '+topic.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());ctx.topicDetail(topic)}))):null,unit?btn('Study in context: '+unit.title,()=>{document.querySelectorAll('dialog[open]').forEach(d=>d.close());state.level=unit.level;save();ctx.openUnit(unit)},'primary'):null));
     }
    };
-   let b=btn('',action,'grammar-tile');add(b,el('span',table?'TABELLE':'LEKTION','eyebrow'),el('strong',t.title),note(t.desc||t.rule));list.append(b);
+   let b=btn('',action,'grammar-tile '+(table?'table-tile':'rule-tile')+' level-'+t.level.toLowerCase());add(b,el('span',(table?'Table':'Rule')+' · '+t.level,'eyebrow'),el('strong',t.title),note(t.desc||t.rule));list.append(b);
   });
  }
  search.oninput=draw;all.onchange=draw;add(body,search,allLabel,list);draw();

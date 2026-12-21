@@ -581,3 +581,30 @@ test('unified graph search returns matching vocabulary, grammar and competency r
  assert.equal(X.searchGraph(graph,[],'d','A1').length,0);
  assert.ok(Object.values(X.diagrams).every(d=>d.lines.every(line=>line.every(v=>v.length===2&&v[0]&&v[1]))));
 });
+
+test('shell installation verifies every asset before activating; stale deploy cannot erase a working cache',async()=>{
+ const vm=require('node:vm'),{webcrypto}=require('node:crypto'),prefix='deutsch-studio:/German-lab/:';
+ const fingerprint=JSON.parse(fs.readFileSync(__dirname+'/deployment.json')).fingerprint;
+ const shell=prefix+'shell-'+fingerprint,old=prefix+'shell-previous',legacy=prefix+'v3',model='deutsch-studio-ai-model-v1:/German-lab/',runtime=prefix+'ai-wasm-v1';
+ const files=new Map([[old,new Map()],[legacy,new Map()],[model,new Map()],[runtime,new Map()]]);
+ let fail=false,skipped=0,claimed=0;
+ const callbacks={},self={registration:{scope:'https://example.test/German-lab/'},addEventListener:(name,fn)=>callbacks[name]=fn,skipWaiting:async()=>skipped++,clients:{claim:async()=>claimed++}};
+ const caches={open:async key=>{if(!files.has(key))files.set(key,new Map());return{put:async(k,v)=>files.get(key).set(typeof k==='string'?k:k.url,v),match:async k=>files.get(key).get(typeof k==='string'?k:k.url)}},keys:async()=>[...files.keys()],delete:async key=>files.delete(key)};
+ const fetch=async req=>{const url=new URL(typeof req==='string'?req:req.url),path=url.pathname.split('/German-lab/')[1];return new Response(fail&&path==='style.css'?'stale css':fs.readFileSync(__dirname+'/'+path))};
+ vm.runInNewContext(fs.readFileSync(__dirname+'/sw.js','utf8'),{self,URL,Request,Response,caches,fetch,crypto:webcrypto,Uint8Array});
+ let done;const deliver=name=>{callbacks[name]({waitUntil:p=>done=p});return done};
+ fail=true;await assert.rejects(deliver('install'),/does not match/);assert.equal(skipped,0);assert.ok(files.has(old)&&files.has(model)&&files.has(legacy)&&files.has(runtime));
+ fail=false;await deliver('install');assert.equal(skipped,1);assert.ok(files.get(shell).size>=35);assert.ok(files.has(old));
+ await deliver('activate');assert.equal(claimed,1);assert.ok(files.has(shell)&&files.has(model)&&files.has(runtime));assert.ok(!files.has(old)&&!files.has(legacy));
+});
+test('new visual system supports responsive navigation and semantic card colors',()=>{
+ const css=fs.readFileSync(__dirname+'/style.css','utf8'),html=fs.readFileSync(__dirname+'/index.html','utf8'),app=fs.readFileSync(__dirname+'/app.js','utf8');
+ assert.match(html,/width=device-width, initial-scale=1, viewport-fit=cover/);
+ assert.doesNotMatch(html,/maximum-scale|user-scalable=no/);
+ assert.match(css,/grid-template-areas:"header header" "nav content"/);
+ assert.match(css,/@media\(max-width:760px\)/);assert.match(css,/@media\(max-width:360px\)/);
+ for(const cls of ['gender-m','gender-f','gender-n','verb-color','grammar-color','writing-color','reading-color','listening-color','dialog-color','level-a1','level-a2','level-b1','level-b2','level-c1','level-c2'])assert.ok(css.includes('.'+cls+'{'),cls);
+ assert.match(app,/cardColor\(q\)\+/);
+ assert.match(app,/Refresh app appearance/);
+ assert.doesNotMatch(fs.readFileSync(__dirname+'/boot.js','utf8'),/localStorage\.clear|indexedDB\.deleteDatabase|unregister\(/);
+});

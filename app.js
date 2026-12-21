@@ -112,7 +112,7 @@ function visualGrammarLibrary(){
 function learningJourney(){
  const list=el('div','','journey-track');
  for(const l of DATA.levels){const rows=StudioAtlas.overview(l,state),done=rows.filter(r=>r.correct===r.total).length;
-  const b=btn('',()=>{state.level=l;save();go('Course')},'journey-step'+(l===state.level?' selected':''));b.setAttribute('aria-pressed',String(l===state.level));add(b,el('span',l,'journey-marker'),el('strong',done+'/10'),el('small','skills'),progressBar(done*10,l+' demonstrated skills'));list.append(b)}
+  const b=btn('',()=>{state.level=l;save();go('Course')},'journey-step'+levelClass(l)+(l===state.level?' selected':''));b.setAttribute('aria-pressed',String(l===state.level));add(b,el('span',l,'journey-marker'),el('strong',done+'/10'),el('small','skills'),progressBar(done*10,l+' demonstrated skills'));list.append(b)}
  return add(el('section','','journey-card card'),row(el('h2','Your learning journey'),btn('Knowledge map',()=>go('Wissen'),'subtle-button')),list,note('Skills demonstrated in the included assessments. Choose any level to continue.'))
 }
 function reviewCalendar(){
@@ -122,6 +122,7 @@ function reviewCalendar(){
 }
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 let page='Start',worker=null,aiState='idle',busy=false,aiStatus='',aiError='',task='Korrigieren',timer=null;
+const levelClass=level=>DATA.levels.includes(level)?' level-'+level.toLowerCase():'';
 const primaryPages=[['Start','Today','⌂'],['Course','Course','▤'],['Wörter','Words','Aa'],['Training','Practice','▷'],['More','More','⋯']];
 const allPages=[['Grammatik','Grammar','Study rules and interactive tables'],['Wissen','Knowledge map','Explore connections between topics'],['Workbook','Workbook','Original structured exercises'],['Fehler','Mistakes','Retry unresolved answers'],['Fortschritt','Progress','Review skill performance and backups'],['KI Tutor','AI tutor','Local explanations, corrections and conversation'],['Quellen','Sources & privacy','Content origins, licenses and data handling']];
 let selectedUnit=null,readerUnit=null,activeQuiz=false,quizCheckpoint=null,reviewCheckpoint=null;
@@ -162,20 +163,30 @@ function go(p){hideSelection();document.querySelectorAll('dialog.grammar-dialog[
 function levelSelect(){let s=el('select');s.setAttribute('aria-label','Language level');DATA.levels.forEach(l=>{let o=el('option',l);o.value=l;s.append(o)});s.value=state.level;s.onchange=()=>{state.level=s.value;selectedUnit=null;save();render()};return s}
 function render(){
  nav.replaceChildren();const active=page==='Reader'?'Course':['Coach','Review'].includes(page)?'Training':primaryPages.some(x=>x[0]===page)?page:'More';
- primaryPages.forEach(([p,label,icon])=>{let b=btn('',()=>go(p),p===active?'selected':'');add(b,el('span',icon,'nav-icon'),el('span',label));if(p===active)b.setAttribute('aria-current','page');nav.append(b)});
- body.replaceChildren();updateAIIndicator();let views={'Start':home,'Course':course,'More':morePage,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'Coach':coach,'Reader':readerView,'Review':reviewCenter,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();persistRoute();
+ function navButton(p,label,icon,isDesktop=false){
+  const selected=isDesktop?page===p:active===p;
+  const b=btn('',()=>go(p),(selected?'selected ':'')+(isDesktop?'desktop-nav':''));
+  add(b,el('span',icon,'nav-icon'),el('span',label));
+  if(selected)b.setAttribute('aria-current','page');nav.append(b);
+ }
+ primaryPages.forEach(([p,label,icon])=>navButton(p,label,icon));
+ nav.append(el('div','','nav-divider'));
+ for(const [p,label,icon] of [['Review','Review','↻'],['Grammatik','Grammar','§'],['Wissen','Knowledge','◇'],['KI Tutor','AI tutor','✦'],['Fortschritt','Progress','▥']])navButton(p,label,icon,true);
+ body.dataset.view=page;body.replaceChildren();updateAIIndicator();let views={'Start':home,'Course':course,'More':morePage,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Training':practice,'Coach':coach,'Reader':readerView,'Review':reviewCenter,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();persistRoute();
 }
 function sectionHeading(title,subtitle){return add(el('div','','section-heading'),el('h1',title),subtitle?note(subtitle):null)}
-function levelRail(){let rail=el('div','','level-rail');rail.setAttribute('aria-label','Choose study level');for(const l of DATA.levels){let b=btn(l,()=>{state.level=l;selectedUnit=null;save();render()},l===state.level?'selected':'');b.setAttribute('aria-pressed',String(l===state.level));rail.append(b)}return rail}
+function levelRail(){let rail=el('div','','level-rail');rail.setAttribute('aria-label','Choose study level');for(const l of DATA.levels){let b=btn(l,()=>{state.level=l;selectedUnit=null;save();render()},(l===state.level?'selected':'')+levelClass(l));b.setAttribute('aria-pressed',String(l===state.level));rail.append(b)}return rail}
 function progressBar(value,label){let p=el('progress');p.max=100;p.value=value;p.setAttribute('aria-label',label);return p}
 function actionTile(title,description,icon,fn,tone=''){
  return add(btn('',fn,'action-tile '+tone),el('span',icon,'action-icon'),add(el('span','','action-copy'),el('strong',title),el('small',description)),el('span','›','action-chevron'))
 }
-function morePage(){add(body,sectionHeading('Your studio','Reference, personal review and app settings.'),add(el('div','','action-grid'),...allPages.map(([id,title,desc],i)=>actionTile(title,desc,['§','⌘','▤','↻','▥','✦','ⓘ'][i],()=>go(id)))),card(el('h2','Account & backup'),homeSyncStatus(),row(btn('Manage GitHub sync',syncPanel,'primary'),btn('Profile',()=>{profileMenu();pd.showModal()}))))}
+function refreshAppearanceButton(){return btn('Refresh app appearance',async()=>{if(window.StudioRefresh)await window.StudioRefresh();else alert('Open the app online to refresh its appearance.')},'refresh-button')}
+function morePage(){add(body,sectionHeading('Your studio','Reference, personal review and app settings.'),add(el('div','','action-grid'),...allPages.map(([id,title,desc],i)=>actionTile(title,desc,['§','⌘','▤','↻','▥','✦','ⓘ'][i],()=>go(id),['tone-yellow','tone-purple','tone-blue','tone-orange','tone-mint','tone-purple','tone-rose'][i]))),card(el('h2','Account & backup'),homeSyncStatus(),row(btn('Manage GitHub sync',syncPanel,'primary'),btn('Profile',()=>{profileMenu();pd.showModal()}))),card(el('h2','App appearance'),note('Reload only the application files. Profiles, progress, saved AI models and private backups are preserved.'),refreshAppearanceButton()))}
+
 function openUnit(u){activeQuiz=false;clearSessionPosition();page='Course';selectedUnit=u.id;render();window.scrollTo(0,0);persistRoute(0)}
 function unitStats(u){return StudioCourse.progress(u,GrammarStudio.chapters,state)}
 function unitTile(u,i){
- const s=unitStats(u),ms=missionStatus(u),b=btn('',()=>openUnit(u),'unit-tile');
+ const s=unitStats(u),ms=missionStatus(u),b=btn('',()=>openUnit(u),'unit-tile'+levelClass(u.level));
  add(b,el('span',String(i+1).padStart(2,'0'),'unit-index'),add(el('div','','unit-copy'),el('strong',u.title),note(u.goal),progressBar(s.percent,u.title+' correct answers'),el('small',s.correct+' / '+s.total+' correct · '+ms.correct+'/'+ms.total+' mission tasks')),el('span','›','action-chevron'));return b
 }
 function missionStatus(u){
@@ -240,7 +251,7 @@ function extensionList(items){
  if(!items.length)return null;
  return add(el('section','','extension-list'),el('h2','Deepen your German'),note('Original topic lessons · vocabulary, comprehension, grammar and writing.'),...items.map(m=>{
   const stats=readerStats(m);
-  return add(btn('',()=>openExtension(m),'unit-tile extension-tile'),el('span',m.level,'level-chip'),add(el('div','','unit-copy'),el('strong',m.title),note(stats.correct+'/'+stats.total+' activities · '+(stats.written?'Writing practiced':'Writing to practice')),progressBar(Math.round(100*stats.correct/stats.total),m.title+' progress')),el('span','›','action-chevron'));
+  return add(btn('',()=>openExtension(m),'unit-tile extension-tile'+levelClass(m.level)),el('span',m.level,'level-chip'),add(el('div','','unit-copy'),el('strong',m.title),note(stats.correct+'/'+stats.total+' activities · '+(stats.written?'Writing practiced':'Writing to practice')),progressBar(Math.round(100*stats.correct/stats.total),m.title+' progress')),el('span','›','action-chevron'));
  }));
 }
 function readingText(t){
@@ -383,6 +394,15 @@ function vocab(){
  [['','All parts of speech'],['der','Masculine nouns · der'],['die','Feminine nouns · die'],['das','Neuter nouns · das'],['n','All nouns'],['vblex','Verbs'],['adj','Adjectives'],['adv','Adverbs'],['pr','Prepositions'],['pron','Pronouns'],['det','Determiners'],['conj','Conjunctions'],['other','Other words']].forEach(([v,t])=>{let o=el('option',t);o.value=v;category.append(o)});
  let theme=el('select');theme.setAttribute('aria-label','Vocabulary theme');[['','All themes'],...StudioLearning.themes.map(t=>[t.id,t.title])].forEach(([v,t])=>{let o=el('option',t);o.value=v;theme.append(o)});
  category.onchange=theme.onchange=()=>{limit=60;draw()};
+ const colorFilters=el('div','','word-color-filters');
+ colorFilters.setAttribute('aria-label','Filter vocabulary by word color');
+ for(const [value,label,color] of [['der','der','gender-m'],['die','die','gender-f'],['das','das','gender-n'],['vblex','Verbs','verb-color'],['','All words','other-color']]){
+  const b=btn(label,()=>{category.value=value;limit=60;draw();colorState()},'word-chip '+color);
+  b.dataset.category=value;colorFilters.append(b)
+ }
+ function colorState(){for(const b of colorFilters.children)b.setAttribute('aria-pressed',String(b.dataset.category===category.value))}
+ category.onchange=()=>{limit=60;draw();colorState()};colorState();
+
  let allLevelButton=btn('All levels',()=>{allLevels=!allLevels;allLevelButton.textContent=allLevels?'Current level':'All levels';allLevelButton.setAttribute('aria-pressed',String(allLevels));limit=60;draw()});allLevelButton.setAttribute('aria-pressed','false');
  let filter=btn('★ Gemerkte',()=>{only=!only;filter.textContent=only?'Alle Wörter':'★ Gemerkte';limit=60;draw()});
  let trans=btn('Englisch anzeigen',()=>{translations=!translations;trans.textContent=translations?'Englisch ausblenden':'Englisch anzeigen';draw()});
@@ -401,7 +421,7 @@ function vocab(){
   more.hidden=a.length<=limit;
  }
  search.oninput=()=>{limit=60;draw()};
- add(body,el('h1','Wörterbuch'),note('Choose a study band, grammatical category or curated topic. A1–C2 bands are frequency-based estimates, not official CEFR word lists.'),row(levelSelect(),allLevelButton,category,theme),row(filter,trans,btn('Artikel & Fälle',articleReference)),
+ add(body,el('h1','Wörterbuch'),note('Choose a study band, grammatical category or curated topic. A1–C2 bands are frequency-based estimates, not official CEFR word lists.'),row(levelSelect(),allLevelButton,category,theme),colorFilters,row(filter,trans,btn('Artikel & Fälle',articleReference)),
   row(btn('Full dictionary',dictionaryDialog,'primary'),btn('Personal word deck',personalDeck),btn('Level expressions',expressionLibrary)),search,count,list,more);draw();
 }
 let dictionaryPromise=null;
@@ -576,10 +596,15 @@ function wordDetail(w){
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
 function wordColor(w){return w.article==='der'?'gender-m':w.article==='die'?'gender-f':w.article==='das'?'gender-n':w.type==='vblex'?'verb-color':'other-color'}
+function cardColor(q){
+ if(q.color)return q.color;
+ if(q.skill==='Wort'){const w=studyWords().find(w=>w.id===q.id);if(w)return wordColor(w)}
+ return ({Grammatik:'grammar-color',Wortformen:'grammar-color',Lesen:'reading-color',Hören:'listening-color',Schreiben:'writing-color',Dialog:'dialog-color',Satzbau:'grammar-color'})[q.skill]||'other-color';
+}
 function reviewKey(q){return q.skill==='Wort'?q.id:'review:'+q.skill+':'+q.id}
 function wordCard(w){return {skill:'Wort',id:w.id,front:wordName(w),back:w.en,extra:w.example||'',color:wordColor(w),audio:w.de,level:w.level}}
 function readQuestion(r){return {skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}}
-function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '+q.prompt+'\nGoal: '+q.goal:q.kind==='order'?'Build the German sentence:\n'+q.prompt:q.kind==='passage'&&q.mode==='read'?q.passage+'\n\n'+q.prompt:q.prompt,back:Array.isArray(q.answer)?q.answer[0]:q.answer,extra:q.hint,color:q.skill==='Grammatik'?'grammar-color':q.skill==='Lesen'?'reading-color':q.skill==='Hören'?'listening-color':'other-color'}}
+function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '+q.prompt+'\nGoal: '+q.goal:q.kind==='order'?'Build the German sentence:\n'+q.prompt:q.kind==='passage'&&q.mode==='read'?q.passage+'\n\n'+q.prompt:q.prompt,back:Array.isArray(q.answer)?q.answer[0]:q.answer,extra:q.hint,color:cardColor(q)}}
 function resolveQuestion(skill,id){
  const atlasQuestion=StudioAtlas.find(id);if(atlasQuestion&&atlasQuestion.skill===skill)return atlasQuestion;
  const w=studyWords().find(w=>w.id===id);
@@ -609,7 +634,7 @@ function reviewDeck(items,title,options={}){
   if(i>=queue.length){add(d,el('h2','Session complete'),note('Your ratings and next review dates have been saved.'),add(el('div','','review-summary'),...Object.entries(ratings).map(([k,n])=>add(el('div','','review-summary-item'),el('strong',String(n)),note(k)))),btn('Done',()=>{d.close();options.onDone?.()},'primary'));return}
   add(d,progressBar(100*i/queue.length,'Review progress'));
   let {q,repeats}=queue[i],key=reviewKey(q),flipped=false;
-  let stage=el('div','','flip-stage '+(q.color||'other-color')+(String(q.front).length>170?' long-flashcard':'')),flip=btn('',()=>toggle(),'flip-card');
+  let stage=el('div','','flip-stage '+cardColor(q)+(String(q.front).length>170?' long-flashcard':'')),flip=btn('',()=>toggle(),'flip-card');
   flip.setAttribute('aria-label','Karte umdrehen');flip.setAttribute('aria-pressed','false');
   let front=add(el('div','','flip-face flip-front'),row(el('span',q.level||q.skill,'eyebrow'),reviewBadge(state.cards[key])),el('strong',q.front,'flip-text'),el('small','Tippen zum Umdrehen'));
   let back=add(el('div','','flip-face flip-back'),el('span','RÜCKSEITE','eyebrow'),el('strong',q.back,'flip-text'),q.english?el('p','English · '+q.english):null,q.extra?el('p',q.extra):null);
@@ -718,7 +743,7 @@ function atlasCatalogue(){
   const results=StudioAtlas.overview(state.level,state).filter(r=>(!filter.value||r.node.strand===filter.value)&&(!status.value||r.status===status.value)&&(!search.value.trim()||norm(r.node.title+' '+r.node.guide+' '+r.node.example).includes(norm(search.value))));
   summary.textContent=results.length+' competencies · '+state.level;
   for(const r of results){
-   const n=r.node,b=btn('',()=>atlasDetail(n),'atlas-tile');
+   const n=r.node,b=btn('',()=>atlasDetail(n),'atlas-tile'+levelClass(n.level));
    add(b,el('span',StudioAtlas.strands[n.strand].label,'atlas-strand'),el('strong',n.title),el('span',r.status,'atlas-status '+atlasTone(r)),progressBar(Math.round(100*r.correct/Math.max(1,r.total)),n.title+' latest correct'),note(r.correct+'/'+r.total+' latest correct'+(r.selfPracticed?' · Self-practice done':'')));grid.append(b);
   }
   if(!results.length)grid.append(note('No matching competencies. Clear the filters.'));
@@ -1387,8 +1412,9 @@ async function unlockRemembered(p,password){
  if(!valid(x))throw Error('Ungültige Lerndaten.');
  await openProfile(p,password,x);
 }
+function accountBrand(){return add(el('div','','profile-brand'),el('span','D','brand-mark'),add(el('div'),el('strong','Deutsch Studio'),el('small','Your private learning workspace')))}
 function profileMenu(){
- pc.replaceChildren();add(pc,el('h2','Lernprofile'),note('Your encrypted profiles are saved on this device. Connect the same private repository on your other devices to restore progress.'));
+ pc.replaceChildren();add(pc,accountBrand(),el('h2','Lernprofile'),note('Your encrypted profiles are saved on this device. Connect the same private repository on your other devices to restore progress.'));
  if(sessionProfile){
   let status=note('');
   let trust=btn(rememberedId===sessionProfile.id?'Gerät nicht mehr merken':'Dieses Gerät merken',async()=>{
@@ -1405,7 +1431,7 @@ function profileMenu(){
   },'primary'),btn('Schließen',()=>pd.close())));return;
  }
  profiles().forEach(p=>pc.append(row(btn(p.name,()=>unlockForm(p),'profile-option'),btn('Remove from this device',()=>removeLocalProfile(p)))));
- add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Sign in / recover',()=>accountForm('recover'))));
+ add(pc,row(btn('Neues Profil',()=>profileForm(),'primary'),btn('Sign in / recover',()=>accountForm('recover'))),refreshAppearanceButton());
 }
 function removeLocalProfile(p){
  pc.replaceChildren();
@@ -1432,11 +1458,11 @@ function trustChoice(){
 }
 function unlockForm(p){
  pc.replaceChildren();let [l,pass]=field('Profilpasswort','password'),status=note(''),trust=trustChoice();
- add(pc,el('h2',p.name),l,pass,trust.label,note('Auf einem gemerkten Gerät kann jeder mit Browserzugriff das Profil öffnen.'),row(btn('Entsperren',async()=>{try{
+ add(pc,accountBrand(),el('h2',p.name),l,pass,trust.label,note('Auf einem gemerkten Gerät kann jeder mit Browserzugriff das Profil öffnen.'),row(btn('Entsperren',async()=>{try{
  const password=pass.value;
  await unlockRemembered(p,password);pass.value='';
  if(trust.check.checked){try{await rememberCurrent()}catch(_){alert('Dieses Gerät konnte nicht gemerkt werden.')}}
- }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status);
+ }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status,refreshAppearanceButton());
 }
 // A GitHub token is required once per device to access a private repository.
 function accountForm(initialMode='register'){
@@ -1529,13 +1555,14 @@ function accountForm(initialMode='register'){
   }catch(e){status.textContent=e.message}
   finally{submit.disabled=false;check.disabled=false}
  },'primary');
- add(pc,el('h2','Your learning account'),note('Your progress belongs to you. Connect your own private GitHub repository once on each device; the public application does not store user data.'),mode,help,
+ add(pc,accountBrand(),el('h2','Your learning account'),note('Your progress belongs to you. Connect your own private GitHub repository once on each device; the public application does not store user data.'),mode,help,
  add(el('div','','account-field'),nl,name),add(el('div','','account-field'),pl,pass),repeatWrap,
- add(el('div','','account-field'),rl,repo),add(el('div','','account-field'),tl,token),recoverFields,trust.label,note('Only remember your own locked device. A longer unique password is safer.'),row(submit,check,btn('Back',profileMenu)),status);change();
+ add(el('div','','account-field'),rl,repo),add(el('div','','account-field'),tl,token),recoverFields,trust.label,note('Only remember your own locked device. A longer unique password is safer.'),row(submit,check,btn('Back',profileMenu)),status,refreshAppearanceButton());change();
 }
 function profileForm(){accountForm()}
 pb.onclick=()=>{profileMenu();pd.showModal()};
 pd.addEventListener('cancel',e=>{if(!sessionProfile)e.preventDefault()});
+window.studioCanAutoRefresh=()=>page==='Start'&&!document.querySelector?.('dialog[open]')&&!busy&&!activeQuiz&&!reviewCheckpoint;
 window.flushStudioProfile=async()=>{persistRoute();await profileWrites;await workspaceWrites;return !profileError&&!workspaceError};
 async function initializeProfiles(){
 

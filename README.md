@@ -268,3 +268,18 @@ paradigm tables remain available and their answer cells can open individual
 practice and flashcards. Diagrams cover selected key patterns, not automatic
 analysis of arbitrary German sentences. The lesson section navigator and next
 course action keep long learning pages navigable without discarding drafts.
+
+## Responsive visual system and safe appearance refresh
+The stylesheet is a single responsive design system with a desktop workspace
+rail, tablet navigation, a phone tab bar, semantic level and skill palettes,
+and scrollable reference tables. Text remains zoomable; there is no fixed
+canvas or forced scale transform. Color is supplementary to the word article,
+skill label, review rating and level.
+The update worker verifies the content digest of each asset and the HTML shell
+before activating it. Activation removes obsolete app-shell caches, including
+the older numbered shell names. Model/runtime cache names, localStorage,
+IndexedDB, user credentials, lesson databases and GitHub backups are left
+unchanged. The app appearance refresh in More and on the login screen saves
+local work first and asks the browser to update the shell. Automatic refresh
+is limited to a fresh launch or idle dashboard, not an active exercise or
+credential input. If deployment is still propagating, retry once online.
