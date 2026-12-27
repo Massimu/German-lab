@@ -91,8 +91,11 @@ function studyMapSearch(){
  function draw(){
   results.replaceChildren();const q=input.value.trim();if(q.length<2){status.textContent='Enter at least two characters.';return}
   const labItems=StudioGrammarLab.charts.filter(c=>[c.title,c.topic,c.level,c.rule,...c.rows.flat()].join(' ').toLowerCase().includes(q.toLowerCase())).slice(0,8).map(c=>({kind:'lab',title:c.title,level:c.level,ref:c.id}));
-  const items=[...labItems,...StudioExperience.searchGraph(atlasGraph,studyWords(),q,state.level)].slice(0,24);status.textContent=items.length+' top matches';
-  for(const item of items){const b=btn('',()=>{d.close();if(item.kind==='lab')openLabChart(item.ref);else if(item.kind==='word')wordDetail(studyWords().find(w=>w.id===item.ref));else{const n=atlasGraph.nodes.get(item.ref);if(n.type==='table')openFormTable(n.ref);else if(n.type==='theme'){const t=StudioLearning.themes.find(t=>'theme:'+t.id===n.id);if(t)themeDetail(t,StudioLearning.themeWords(t,words))}else openAtlasResource(n)}},'search-result');add(b,el('span',item.kind,'resource-kind'),add(el('div'),el('strong',item.title),item.meaning?note(item.meaning):null),el('span',item.level||'','level-chip'));results.append(b)}
+  const syllabusItems=StudioSyllabus.items.filter(x=>[x.title,x.domain,x.rule,x.example,x.level].join(' ').toLowerCase().includes(q.toLowerCase()))
+   .sort((a,b)=>Number(b.level===state.level)-Number(a.level===state.level)).slice(0,6)
+   .map(x=>({kind:'syllabus',title:x.title,level:x.level,ref:x.id}));
+  const items=[...syllabusItems,...labItems,...StudioExperience.searchGraph(atlasGraph,studyWords(),q,state.level)].slice(0,24);status.textContent=items.length+' top matches';
+  for(const item of items){const b=btn('',()=>{d.close();if(item.kind==='syllabus')openSyllabus(item.ref);else if(item.kind==='lab')openLabChart(item.ref);else if(item.kind==='word')wordDetail(studyWords().find(w=>w.id===item.ref));else{const n=atlasGraph.nodes.get(item.ref);if(n.type==='table')openFormTable(n.ref);else if(n.type==='theme'){const t=StudioLearning.themes.find(t=>'theme:'+t.id===n.id);if(t)themeDetail(t,StudioLearning.themeWords(t,words))}else openAtlasResource(n)}},'search-result');add(b,el('span',item.kind,'resource-kind'),add(el('div'),el('strong',item.title),item.meaning?note(item.meaning):null),el('span',item.level||'','level-chip'));results.append(b)}
   if(!items.length)results.append(btn('Search full dictionary',()=>{d.close();dictionaryDialog(q)},'primary'));
  }
  add(d,row(el('h2','Find anything'),btn('Close',()=>d.close())),input,status,results,btn('Browse full reference dictionary',()=>{d.close();dictionaryDialog(input.value)}));input.oninput=draw;d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();input.focus();
@@ -140,7 +143,7 @@ let page='Start',worker=null,aiState='idle',busy=false,aiStatus='',aiError='',ta
 const levelClass=level=>DATA.levels.includes(level)?' level-'+level.toLowerCase():'';
 const primaryPages=[['Start','Today','⌂'],['Course','Course','▤'],['Wörter','Words','Aa'],['Training','Practice','▷'],['More','More','⋯']];
 const allPages=[['Grammatik','Grammar','Study rules and interactive tables'],['Wissen','Knowledge map','Explore connections between topics'],['Workbook','Workbook','Original structured exercises'],['Fehler','Mistakes','Retry unresolved answers'],['Fortschritt','Progress','Review skill performance and backups'],['KI Tutor','AI tutor','Local explanations, corrections and conversation'],['Quellen','Sources & privacy','Content origins, licenses and data handling']];
-let teachId=null,teachStep=0,teachCheck=0,teachFilter=null;
+let teachId=null,teachStep=0,teachCheck=0,teachFilter=null,teachLibraryMode='map';
 let selectedUnit=null,readerUnit=null,unitTab='overview',readerTab='overview',readerTabUnit=null,activeQuiz=false,quizCheckpoint=null,reviewCheckpoint=null;
 let workspace={drafts:{}},pendingWorkspace=null,workspaceWrites=Promise.resolve(),writingWorkspace=false,workspaceError=false;
 function persistRoute(scroll=Math.round(window.scrollY||0)){
@@ -600,6 +603,7 @@ function unitDetail(u){
   add(el('div'),el('h3',reading.title),note(rs.correct+'/'+rs.total+' comprehension questions correct · '+(rs.written?'Writing practiced':'Writing to practice'))),
   btn('Open learning passage',()=>openReader(u),'primary')));
  add(grammar,card(el('h2','Grammar for this unit'),note(gqs.length+' linked lessons · each rule includes an example and exercise'),
+  btn('Explore grammar coverage map',()=>{teachId=null;teachLibraryMode='map';teachFilter=u.level;go('Teaching studio')},'subtle-button'),
   ...gqs.map(q=>{const g=GrammarStudio.chapters.find(g=>g.id===q.id),details=el('details','','rule-disclosure');
    add(details,el('summary',g.title),note(StudioReview.explanations[Number(g.id.slice(5))]||''),el('p',g.rule),sentenceText(g.example,'st-output'),
     row(btn('Practice',()=>selected([q])),btn('Flashcard',()=>reviewDeck([cardFromQuestion(q)],g.title)),
@@ -1014,6 +1018,7 @@ function wordCard(w){return {skill:'Wort',id:w.id,front:wordName(w),back:w.en,ex
 function readQuestion(r){return {skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}}
 function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '+q.prompt+'\nGoal: '+q.goal:q.kind==='order'?'Build the German sentence:\n'+q.prompt:q.kind==='passage'&&q.mode==='read'?q.passage+'\n\n'+q.prompt:q.prompt,back:Array.isArray(q.answer)?q.answer[0]:q.answer,extra:q.hint,color:cardColor(q)}}
 function resolveQuestion(skill,id){
+ const syllabus=skill==='Grammatik'?StudioSyllabus.fromQuestion(id):null;if(syllabus)return syllabus;
  const teaching=skill==='Grammatik'?StudioTeaching.find(id):null;if(teaching)return teaching;
  const lab=skill==='Grammatik'?StudioGrammarLab.question(id):null;if(lab)return lab;
  if(skill==='Grammatik'&&id.startsWith('vform:'))return StudioWordLinks.resolveVerbQuestion(id,studyWords(),LexiconStudio,StudioGrammarLab);
@@ -1150,6 +1155,9 @@ function openLabChart(id){
   row(...StudioGrammarLab.charts.filter(x=>x.topic===c.topic&&x.id!==id&&x.level===c.level).slice(0,8)
    .map(x=>btn(x.title,()=>{d.close();openLabChart(x.id)},'lab-link'))),
   row(btn('Course pathway',()=>{d.close();go('Course')},'network-shortcut'),btn('Word explorer',()=>{d.close();go('Wörter')},'network-shortcut')));
+ const syllabusTopics=StudioSyllabus.items.filter(x=>x.chartRef===c.id);
+ if(syllabusTopics.length)add(related,el('h3','Syllabus lessons'),
+  ...syllabusTopics.map(x=>btn(x.title,()=>{d.close();openSyllabus(x.id)},'lab-link')));
  add(d,row(el('h2',c.title),btn('Close',()=>d.close())),el('span',c.level+' · '+c.topic,'level-chip'),
   btn('Learn step by step',()=>{d.close();openTeaching(c.id)},'primary'),
   layerTabs([['table','Table',tablePane],['explain','Explanation',explain],['practice','Practice',practice],['related','Connections',related]],'table'));
@@ -1249,8 +1257,9 @@ function teachingTable(c){
  return add(panel,add(el('div','','table-scroll'),table),info);
 }
 function teachingStudio(){
- const lesson=StudioTeaching.lesson(teachId);
- if(!lesson){teachId=null;teachingLibrary();return}
+ const lesson=StudioTeaching.lesson(teachId)||(teachId?.startsWith('map-')?StudioSyllabus.lesson(teachId.slice(4)):null);
+ if(!lesson){teachId=null;teachLibraryMode==='map'?syllabusLibrary():teachingLibrary();return}
+ const openReference=()=>{const ref=lesson.syllabus?.chartRef||(!lesson.syllabus?lesson.chart.id:null);if(ref)openLabChart(ref);else go('Grammatik')};
  const {chart:c}=lesson,steps=['Notice','Understand','Check','Transfer','Reflect'];
  const checks=lesson.checks.length?lesson.checks:lesson.forms.filter((_,i,a)=>i===0||i===Math.floor(a.length/2)||i===a.length-1).slice(0,3);
  teachCheck=Math.min(teachCheck,Math.max(0,checks.length-1));
@@ -1267,8 +1276,8 @@ function teachingStudio(){
  if(teachStep===0){
   add(pane,el('span','01 · NOTICE','section-label'),el('h2','Start with an example'),
    note('Read the German sentence. Tap any word to explore its meaning and forms.'),
-   add(el('div','','teach-example'),sentenceText(c.example,'teach-sentence'),note(c.english),
-    row(btn('Listen to example',()=>speakWord(c.example),'subtle-button'),btn('Open grammar table',()=>openLabChart(c.id),'subtle-button'))));
+   add(el('div','','teach-example'),sentenceText(c.example,'teach-sentence'),c.english?note(c.english):null,
+    row(btn('Listen to example',()=>speakWord(c.example),'subtle-button'),btn('Open grammar reference',openReference,'subtle-button'))));
   if(lesson.contrast){const [a,b,why]=lesson.contrast;
    add(pane,el('h3','Compare the examples'),add(el('div','','teach-contrast'),
     add(el('div'),el('span','Example A','section-label'),sentenceText(a,'teach-sentence')),
@@ -1279,7 +1288,7 @@ function teachingStudio(){
   lesson.steps.forEach((s,i)=>list.append(add(el('li'),el('span',String(i+1),'teach-step-number'),el('strong',s))));
   add(pane,el('span','02 · UNDERSTAND','section-label'),el('h2','How the pattern works'),list,
    add(el('div','','teach-example'),el('strong','Reference rule'),note(c.rule),sentenceText(c.example,'teach-sentence')),
-   teachingTable(c),btn('Explore grammar reference',()=>openLabChart(c.id),'subtle-button'));
+   lesson.syllabus?null:teachingTable(c),btn('Explore grammar reference',openReference,'subtle-button'));
  }else if(teachStep===2){
   if(!checks.length){add(pane,note('No automatic form checks are available for this reference. Continue to the transfer task.'))}
   else{
@@ -1349,6 +1358,63 @@ function teachingStudio(){
  add(body,row(btn('← Teaching library',()=>{teachId=null;teachStep=0;teachCheck=0;render();persistRoute()},'subtle-button')),
   header,rail,stage);
 }
+function openSyllabus(id){
+ if(!StudioSyllabus.find(id))return;
+ teachLibraryMode='map';teachId='map-'+id;teachStep=0;teachCheck=0;go('Teaching studio');
+}
+function librarySwitcher(){
+ return row(btn('Grammar coverage map',()=>{teachLibraryMode='map';render()},teachLibraryMode==='map'?'primary':'subtle-button'),
+  btn('Interactive references',()=>{teachLibraryMode='references';render()},teachLibraryMode==='references'?'primary':'subtle-button'));
+}
+function syllabusLibrary(){
+ let level=teachFilter||state.level,domain='',statusFilter='';
+ const levels=el('div','','teach-levels'),domains=el('select'),status=el('select'),search=el('input'),grid=el('div','','teach-library-grid'),summary=el('div','','syllabus-summary'),count=note('');
+ domains.setAttribute('aria-label','Grammar domain');status.setAttribute('aria-label','Assessment status');
+ search.type='search';search.placeholder='Search grammar topics';search.setAttribute('aria-label','Search grammar coverage');
+ const option=(select,value,label)=>{const o=el('option',label);o.value=value;select.append(o)};
+ option(domains,'','All domains');for(const d of Object.keys(StudioSyllabus.summary().domains).sort())option(domains,d,d);
+ option(status,'','All progress');option(status,'new','Not attempted');option(status,'learning','In progress');option(status,'weak','Needs review');option(status,'done','Checks correct');
+ const index=StudyDirector.index(state);
+ function progressFor(x){
+  const checks=[StudioSyllabus.question(x.id),StudioSyllabus.question(x.id,'order')].map(q=>StudyDirector.assess(q,state,index));
+  const tried=checks.filter(q=>q.last).length,correct=checks.filter(q=>q.last&&!q.mistake).length;
+  return {tried,correct,kind:checks.some(q=>q.mistake)?'weak':correct===2?'done':tried?'learning':'new'};
+ }
+ function draw(){
+  grid.replaceChildren();summary.replaceChildren();
+  const base=StudioSyllabus.items.filter(x=>level==='All levels'||x.level===level);
+  const stats=base.map(x=>({x,p:progressFor(x)})),done=stats.filter(r=>r.p.kind==='done').length;
+  add(summary,add(el('div'),el('strong',String(base.length)),el('small','Topics in map')),
+   add(el('div'),el('strong',String(done)),el('small','Both checks correct')),
+   add(el('div'),el('strong',String(stats.filter(r=>r.p.kind==='weak').length)),el('small','Topics to review')));
+  const query=search.value.trim().toLocaleLowerCase();
+  const items=stats.filter(({x,p})=>(!domain||x.domain===domain)&&(!statusFilter||p.kind===statusFilter)&&
+   [x.title,x.rule,x.example,x.domain].join(' ').toLocaleLowerCase().includes(query));
+  count.textContent=items.length+' topics shown';
+  for(const {x,p} of items){
+   const b=btn('',()=>openSyllabus(x.id),'teach-library-card syllabus-card');
+   add(b,el('span',x.level+' · '+x.domain,'section-label'),el('strong',x.title),el('small',x.rule),
+    progressBar(50*p.tried,x.title+' checks attempted'),el('small',p.correct+' / 2 latest checks correct'));
+   grid.append(b);
+  }
+  if(!items.length)grid.append(note('No matching topics. Change a filter to explore the map.'));
+ }
+ for(const l of [...DATA.levels,'All levels']){
+  const b=btn(l,()=>{level=l;teachFilter=l;for(const x of levels.children)x.setAttribute('aria-pressed',String(x.textContent===l));draw()},'teach-level');
+  b.setAttribute('aria-pressed',String(l===level));levels.append(b);
+ }
+ domains.onchange=()=>{domain=domains.value;draw()};status.onchange=()=>{statusFilter=status.value;draw()};search.oninput=draw;
+ const sources=el('details','','teach-model');add(sources,el('summary','Scope and reference sources'),
+  note('This is an original teaching inventory with suggested level placement. The CEFR describes communicative proficiency and does not prescribe a complete German grammar list. Regional, historical and specialist variation extends beyond this map.'));
+ for(const [label,url] of [['Council of Europe · CEFR descriptors','https://www.coe.int/en/web/common-european-framework-reference-languages/cefr-descriptors-search'],['IDS Mannheim · Systematische Grammatik','https://grammis.ids-mannheim.de/systematische-grammatik'],['Goethe-Institut · A1–C2 levels','https://www.goethe.de/de/spr/kur/stu.html']]){
+  const a=el('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';sources.append(a);
+ }
+ add(body,librarySwitcher(),add(el('section','','teach-hero'),add(el('div'),el('span','GRAMMAR COVERAGE MAP','teach-kicker'),
+  el('h1','Learn grammar step by step'),note('Explore the suggested A1–C2 syllabus by topic, practice each pattern and track your checks.'))),
+  summary,add(el('section','','teach-library-filters'),levels,search,row(domains,status)),count,grid,sources);
+ draw();
+}
+
 function teachingLibrary(){
  const filter=teachFilter||state.level,search=el('input');search.type='search';search.placeholder='Search grammar lessons';search.setAttribute('aria-label','Search teaching library');
  const levels=el('div','','teach-levels'),grid=el('div','','teach-library-grid'),count=note('');
@@ -1377,7 +1443,7 @@ function teachingLibrary(){
   b.setAttribute('aria-pressed',String(level===selected));levels.append(b);
  }
  search.oninput=draw;
- add(body,add(el('section','','teach-hero'),add(el('div'),el('span','TEACHING STUDIO','teach-kicker'),
+ add(body,librarySwitcher(),add(el('section','','teach-hero'),add(el('div'),el('span','TEACHING STUDIO','teach-kicker'),
   el('h1','Learn grammar step by step'),note('Study examples, understand the rule, check your knowledge and use it in your own words.'))),
   add(el('section','','teach-library-filters'),levels,search,only),count,grid);
  draw();
@@ -1986,7 +2052,9 @@ function sources(){
  add(body,el('h1','Quellen & Datenschutz'),note('Wörterbuch: Apertium English–German (GPL-3.0-or-later). Häufigkeit: FrequencyWords von Hermit Dave / OpenSubtitles (CC BY-SA 4.0). Die Wortlisten wurden gefiltert und nach Häufigkeit gruppiert.'),
  note('Quellen: github.com/apertium/apertium-eng-deu · github.com/hermitdave/FrequencyWords · creativecommons.org/licenses/by-sa/4.0/'),
  add(el('p'),link('Apertium','https://github.com/apertium/apertium-eng-deu'),document.createTextNode(' · '),link('FrequencyWords','https://github.com/hermitdave/FrequencyWords'),document.createTextNode(' · '),link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/')),
- note('Original A1–C2 competency pathway informed by the Council of Europe CEFR Companion Volume (2020). The curriculum and frequency bands are not an official exam syllabus or certification.'),link('CEFR Companion Volume','https://rm.coe.int/cefr-companion-volume-with-new-descriptors-2020/16809ea0d4'),note('Offline German spelling: dictionary-de (igerman98), GPL-2.0 or GPL-3.0; nspell and is-buffer, MIT. See repository license notices.'),
+ note('Original A1–C2 competency pathway informed by the Council of Europe CEFR Companion Volume (2020). The curriculum and frequency bands are not an official exam syllabus or certification.'),
+ link('IDS Mannheim · Systematische Grammatik','https://grammis.ids-mannheim.de/systematische-grammatik'),
+ link('Goethe-Institut · A1–C2 levels','https://www.goethe.de/de/spr/kur/stu.html'),link('CEFR Companion Volume','https://rm.coe.int/cefr-companion-volume-with-new-descriptors-2020/16809ea0d4'),note('Offline German spelling: dictionary-de (igerman98), GPL-2.0 or GPL-3.0; nspell and is-buffer, MIT. See repository license notices.'),
  note('KI: Qwen2.5, Apache 2.0; ONNX-Konvertierungen von ONNX Community. Laufzeit: Transformers.js (Apache 2.0). Modelldownload benötigt Internet. Browser können Cache löschen; Offline-Nutzung nach Neuladen ist nicht garantiert.'),
  note('Dein Fortschritt bleibt standardmäßig in diesem Browser. Es werden keine Texte an einen KI-Dienst gesendet. Beim Laden sehen CDN und Modellhost die üblichen Verbindungsdaten.'),
  add(el('details'),el('summary','Quellcode der Wörterbuch-Aufbereitung'),el('pre',document.getElementById('st-build-source').textContent)),

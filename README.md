@@ -374,3 +374,17 @@ as practice. Lesson position is restored on the same device.
 Word details also offer a guided meaning, forms, recall and context sequence.
 Reading passages include a workshop for preparation, reading, comprehension
 and writing. These use the existing course material and do not require AI.
+
+## Grammar coverage audit
+
+The searchable grammar coverage map contains 150 suggested topics, 25 per
+level, with 300 form and example-reconstruction checks. Each topic includes
+a rule, example and self-assessed transfer activity. The existing 168 grammar
+chapters and 88 interactive references remain available. The map links to
+matching reference charts where available.
+
+See [GRAMMAR_COVERAGE.md](GRAMMAR_COVERAGE.md) for the generated inventory.
+Regenerate it with `node audit-grammar.cjs`. The CEFR describes communicative
+proficiency and does not specify an exhaustive German grammar list. The map
+covers core standard-language teaching topics and still needs independent
+linguistic review for completeness and regional or specialist variation.

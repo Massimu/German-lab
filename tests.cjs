@@ -718,3 +718,19 @@ test('teaching route retains Unicode reference and bounds stage positions',()=>{
  assert.equal(r.teachId,'verb-können');assert.equal(r.teachStep,4);assert.equal(r.teachCheck,10);
  assert.equal(S.sanitize({page:'Teaching studio',teachId:'../bad'}).teachId,null);
 });
+
+test('grammar syllabus has unique topics, valid references and retrievable checks at every level',()=>{
+ const S=require('./grammar-syllabus.js'),L=require('./grammar-lab.js'),ids=new Set();
+ assert.equal(S.items.length,150);
+ for(const level of data.levels)assert.equal(S.summary(level).total,25);
+ for(const x of S.items){
+  assert.ok(!ids.has(x.id),x.id);ids.add(x.id);
+  assert.ok(x.rule&&x.example&&x.prompt&&x.answer);
+  if(x.chartRef)assert.ok(L.byId.has(x.chartRef),x.id+' → '+x.chartRef);
+  for(const variant of ['form','order']){
+   const q=S.question(x.id,variant);assert.deepEqual(S.fromQuestion(q.id),q);
+  }
+  assert.equal(S.lesson(x.id).checks.length,2);
+ }
+ assert.equal(S.fromQuestion('syllabus:unknown'),null);
+});

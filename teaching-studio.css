@@ -34,3 +34,10 @@
  .teach-stage,.teach-library-filters{border-radius:15px}
  .teach-step-number{width:22px;height:22px}
 }
+.syllabus-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.syllabus-summary>div{display:grid;gap:3px;background:#fff;border:1px solid var(--line);border-radius:15px;padding:14px}
+.syllabus-summary strong{font-size:clamp(1.3rem,2.4vw,2rem);color:var(--accent-dark)}
+.syllabus-summary small{color:var(--muted)}
+.syllabus-card small{line-height:1.45}
+.teach-model a{color:var(--accent-dark);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:560px){.syllabus-summary{gap:5px}.syllabus-summary>div{padding:9px}.syllabus-summary small{font-size:.72rem}}
