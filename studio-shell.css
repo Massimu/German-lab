@@ -170,3 +170,50 @@ button.primary:hover{background:var(--accent-dark)}
 .guided-example button{justify-self:start}
 @media(max-width:600px){.guided-launch{align-items:start;flex-direction:column}.guided-step{font-size:.67rem}}
 .st-top .brand-mark{font-size:0;background:#17675e url("./assets/icon.svg") center/cover no-repeat;border-radius:12px}
+/* Connected workspace components */
+.course-network-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:clamp(20px,3vw,34px);border-radius:24px;background:linear-gradient(120deg,#18333e,#17695f);color:#e2f5ed}
+.course-network-hero>div{display:grid;gap:9px;flex:1}
+.course-network-hero h1{color:#fff;font-size:clamp(1.7rem,3vw,2.7rem)}
+.course-network-hero .st-note,.course-network-hero small{color:#d5ede4}
+.pathway-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:13px}
+.pathway-card{display:grid;align-content:start;gap:9px;padding:19px;border-radius:20px;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow)}
+.pathway-card-top{display:flex;justify-content:space-between;align-items:center}
+.pathway-number{display:grid;place-items:center;width:37px;height:37px;border-radius:11px;background:var(--soft);color:var(--accent-dark);font-weight:780}
+.pathway-card h3{font-size:1.2rem;line-height:1.25}
+.pathway-tags,.network-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pathway-tags span{background:#edf4f1;color:var(--accent-dark);padding:4px 8px;border-radius:20px;font-size:.73rem;font-weight:650}
+.pathway-card .st-row{margin-top:4px}
+.network-strip{display:grid;gap:12px;padding:clamp(15px,2.4vw,23px);border:1px solid #c9ded6;background:#e9f4ef;border-radius:20px}
+.network-strip-head{display:grid;gap:3px}
+.network-strip-items,.network-chips,.vocab-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.network-shortcut,.word-connect{background:#fff;color:var(--accent-dark);border:1px solid #b9d8cb;border-radius:10px;font-weight:680;min-height:40px;padding:8px 12px}
+.network-shortcut:hover,.word-connect:hover{background:#d7eee3}
+.network-dialog{max-width:min(760px,calc(100% - 24px))}
+.network-content,.network-group{display:grid;gap:11px}
+.network-center{display:grid;gap:8px;padding:19px;background:#e6f3ed;border:1px solid #c6dfd3;border-radius:18px}
+.network-group{border-left:2px solid #b9d9cc;padding:5px 0 5px 14px}
+.network-link-card{display:grid;gap:3px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:13px;padding:12px}
+.network-link-card:hover{border-color:var(--accent)}
+.network-excerpt{color:var(--muted);font-weight:450;line-height:1.5}
+.vocab-control-panel{display:grid;gap:11px;padding:clamp(17px,2.6vw,27px);background:#fff;border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
+.vocab-control-panel h1{font-size:clamp(1.6rem,2.8vw,2.5rem)}
+.vocab-control-panel input[type=search]{width:100%;max-width:680px;background:#f4f8f6;border:1px solid #c6dbd2;border-radius:12px;min-height:46px}
+.vocab-filters select{flex:1 1 125px;max-width:235px}
+.word-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+.word-tile{background:#fff;border:1px solid var(--line);border-top:4px solid var(--word-edge,#b8d7ca);border-radius:17px;box-shadow:var(--shadow);padding:15px;min-height:0;gap:6px}
+.word-tile>div{display:grid;gap:6px;align-content:start}
+.word-tile-label{color:var(--muted);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700}
+.word-tile-meaning{color:var(--ink);font-size:.94rem}
+.word-tile .word-open{color:var(--ink);font-size:1.2rem;line-height:1.25;text-align:left;padding:0;min-height:32px;background:transparent;border:0}
+.word-tile .word-connect{justify-self:start;min-height:32px;padding:5px 9px;font-size:.75rem}
+.word-tile.gender-m{--word-edge:#5395cc}.word-tile.gender-f{--word-edge:#cd7293}.word-tile.gender-n{--word-edge:#51a384}.word-tile.verb-color{--word-edge:#c28a4b}
+@media(max-width:760px){
+ .course-network-hero{align-items:start;flex-direction:column;padding:17px;border-radius:19px}
+ .pathway-cards{grid-template-columns:1fr}
+ .word-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .word-tile{padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .word-tile .word-open{font-size:1rem}.word-tile .st-note{font-size:.72rem}
+ .word-tile .word-connect{font-size:.69rem;padding:4px 6px}
+ .network-strip-items>*{flex:1 1 120px}
+}
+@media(max-width:360px){.word-grid{grid-template-columns:1fr}}

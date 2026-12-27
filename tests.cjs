@@ -654,3 +654,18 @@ test('workspace recommendations use recent assessed evidence and handle empty hi
  assert.equal(path.focus(events,now)[0].id,'Grammatik');
  assert.equal(path.week(events,new Date(now)).at(-1).count,3);
 });
+test('learning network links real examples, topics and rules in both directions',()=>{
+ const net=require('./studio-network.js').build({
+  words:[{id:'house',de:'Haus',type:'n',level:'A1'},{id:'small',de:'klein',type:'adj',level:'A1'},{id:'the',de:'das',type:'det',level:'A1'}],
+  units:[{id:'home',title:'At home',level:'A1',theme:'home',grammar:[1],phrases:[['Das Haus ist klein.','The house is small.']]}],
+  chapters:[{id:'gram:1',title:'Articles',level:'A1',example:'Das Haus.'}],
+  themes:[{id:'home',title:'Home',words:['Haus','klein']}]
+ });
+ const word=net.forWord({id:'house'},'A1'),unit=net.forResource('unit:home','A1');
+ assert.ok(word.contexts.some(c=>c.node.id==='unit:home'));
+ assert.ok(word.topics.some(t=>t.node.id==='theme:home'));
+ assert.ok(word.related.some(x=>x.word.id==='small'));
+ assert.ok(unit.words.some(w=>w.id==='the'));
+ assert.ok(unit.links.some(x=>x.node.id==='gram:1'));
+ assert.ok(net.forResource('gram:1').links.some(x=>x.node.id==='unit:home'));
+});

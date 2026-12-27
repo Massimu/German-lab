@@ -1,5 +1,17 @@
 # Deutsch Studio
 
+## Connected learning network
+
+Words, course units, grammar rules and passages can be explored in a
+bidirectional network. The index distinguishes words found in examples from
+curated topic vocabulary and explicit curriculum links. It recognizes available
+noun and verb forms and leaves ambiguous matches unassigned. Select
+**Connections** on a word or course card to follow the links.
+
+The index is built locally on demand. It uses the existing learning content and
+does not send text to a service. Connections are navigation aids, not proof
+that two words are synonyms or that every grammatical form is recognized.
+
 ## Learning workspace
 
 The responsive workspace places the next course unit, review queue, activity
