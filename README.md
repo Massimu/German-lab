@@ -337,3 +337,16 @@ unchanged. The app appearance refresh in More and on the login screen saves
 local work first and asks the browser to update the shell. Automatic refresh
 is limited to a fresh launch or idle dashboard, not an active exercise or
 credential input. If deployment is still propagating, retry once online.
+
+## Connected workspace
+
+The interface uses three levels of navigation. The workspace rail or phone
+navigation opens a learning area. Section links connect Course, Words, Grammar
+and Knowledge, as well as practice and progress tools. Study-item tabs keep
+forms, examples, exercises, reference material and connections together.
+
+Lesson and passage tabs are restored with the device's current route. Existing
+profile IDs, encrypted progress, review schedules and private GitHub sync remain
+in use. The progress view groups overview, curriculum, review and backup
+controls. Tab controls support keyboard navigation and horizontal scrolling on
+small screens.

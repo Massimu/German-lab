@@ -669,3 +669,14 @@ test('learning network links real examples, topics and rules in both directions'
  assert.ok(unit.links.some(x=>x.node.id==='gram:1'));
  assert.ok(net.forResource('gram:1').links.some(x=>x.node.id==='unit:home'));
 });
+
+test('workspace hierarchy preserves routes and validates study tabs',()=>{
+ const L=require('./studio-layers.js');
+ assert.equal(L.context('Wörter').group,'Learn');
+ assert.equal(L.context('Reader',{readerTitle:'A passage'}).crumbs.at(-1).label,'A passage');
+ assert.equal(L.context('Reader',{readerTitle:'A passage'}).active,'Course');
+ assert.equal(L.validUnitTab('grammar'),'grammar');
+ assert.equal(L.validUnitTab('unknown'),'overview');
+ assert.equal(L.validReaderTab('write'),'write');
+ assert.equal(L.validReaderTab('unknown'),'overview');
+});

@@ -9,7 +9,7 @@ function sanitize(raw){
  if(!raw||!pages.includes(raw.page))return null;
  const str=(s,max=150)=>typeof s==='string'?s.slice(0,max):null;
  const pos=n=>Number.isSafeInteger(n)&&n>=0?n:0;
- const route={page:raw.page,level:['A1','A2','B1','B2','C1','C2'].includes(raw.level)?raw.level:null,selectedUnit:str(raw.selectedUnit),readerUnit:str(raw.readerUnit),scroll:Math.min(1000000,pos(raw.scroll)),quiz:null,review:null};
+ const route={page:raw.page,level:['A1','A2','B1','B2','C1','C2'].includes(raw.level)?raw.level:null,selectedUnit:str(raw.selectedUnit),readerUnit:str(raw.readerUnit),unitTab:['overview','phrases','practice','reading','grammar','connections'].includes(raw.unitTab)?raw.unitTab:'overview',readerTab:['overview','read','vocabulary','write'].includes(raw.readerTab)?raw.readerTab:'overview',scroll:Math.min(1000000,pos(raw.scroll)),quiz:null,review:null};
  if(raw.quiz&&Array.isArray(raw.quiz.questions)&&raw.quiz.questions.length<=150){
   const q=raw.quiz.questions.map(cleanRef);
   if(q.length&&q.every(Boolean))route.quiz={questions:q,index:Math.min(q.length,pos(raw.quiz.index)),score:Math.min(q.length,pos(raw.quiz.score)),title:str(raw.quiz.title,200)||'Practice session',missed:Array.isArray(raw.quiz.missed)?raw.quiz.missed.map(cleanRef).filter(Boolean).slice(0,150):[],startedAt:pos(raw.quiz.startedAt)};
