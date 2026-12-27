@@ -1,5 +1,30 @@
 # Deutsch Studio
 
+## Learning workspace
+
+The responsive workspace places the next course unit, review queue, activity
+history and skill practice on the Today screen. Skill studio offers focused
+practice for vocabulary, forms, grammar, reading, listening, writing,
+conversation and sentence building. Guided lessons move from examples to
+recall, contextual application and reflection. Existing assessment IDs,
+encrypted profiles and sync remain in use.
+
+Recommendations use recent assessed answers and explicitly distinguish missing
+evidence from demonstrated accuracy. The estimates are navigation aids, not
+certification of a CEFR level. The app remains a static, installable PWA with
+content-fingerprinted offline assets. No new backend or paid service is needed.
+
+### Design and teaching references
+
+- [Council of Europe CEFR key concepts](https://www.coe.int/en/web/common-european-framework-reference-languages/key-concepts/) informed the action-oriented learning flow.
+- [Goethe-Institut exam training](https://www.goethe.de/en/spr/prf/ueb.html) informed the emphasis on distinct language skills.
+- [Distributed practice research](https://pubmed.ncbi.nlm.nih.gov/40564553/) informed scheduled review.
+- [CAST UDL guidelines](https://udlguidelines.cast.org/) informed multiple ways to engage with content.
+- [WCAG 2.2](https://www.w3.org/TR/WCAG22/) and [web.dev PWA guidance](https://web.dev/learn/pwa/service-workers) informed accessibility and offline design.
+
+These references guide the design. The app has not been independently
+certified for accessibility or language proficiency assessment.
+
 ## Grammar Lab and connected vocabulary
 
 Open Grammar Lab from Grammar to browse interactive A1–C2 reference charts.

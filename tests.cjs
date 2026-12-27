@@ -638,3 +638,19 @@ test('word links inspect inflections, ambiguity and separable verbs without gues
  assert.equal(links.regularVerb({de:'öffnen',type:'vblex'}).present[1][1],'öffnest');
  for(const q of links.verbQuestions(words[1],lex,lab))assert.deepEqual(links.resolveVerbQuestion(q.id,words,lex,lab),q);
 });
+test('workspace recommendations use recent assessed evidence and handle empty history',()=>{
+ const path=require('./studio-path.js'),now=Date.now();
+ assert.equal(path.skills.length,8);
+ assert.equal(path.focus([],now).length,8);
+ const events=[
+  {skill:'Grammatik',ok:false,at:now,mode:'quiz'},
+  {skill:'Wort',ok:true,at:now,mode:'quiz'},
+  {skill:'Wort',ok:false,at:now,mode:'review'},
+  {skill:'Lesen',ok:false,at:now-20*86400000,mode:'quiz'}
+ ];
+ const stats=path.evidence(events,now);
+ assert.equal(stats.Wort.attempts,1);
+ assert.equal(stats.Lesen.recent,0);
+ assert.equal(path.focus(events,now)[0].id,'Grammatik');
+ assert.equal(path.week(events,new Date(now)).at(-1).count,3);
+});
