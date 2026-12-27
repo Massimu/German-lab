@@ -700,3 +700,21 @@ test('study director ignores self ratings and future evidence as assessments',()
  assert.equal(D.assess(q,state,idx,now).reason,'New assessment');
  assert.deepEqual(D.plan({},state,{now}),[]);
 });
+
+test('teaching library covers all grammar references and resolves every check',()=>{
+ const T=require('./teaching-studio.js'),L=require('./grammar-lab.js');
+ assert.equal(T.all().length,L.charts.length);
+ for(const level of data.levels)assert.equal(T.all().filter(x=>x.level===level&&x.authored).length,3);
+ for(const entry of T.all()){
+  const l=T.lesson(entry.id);assert.ok(l.goal&&l.steps.length&&l.forms.length&&l.model);
+  for(const q of l.checks){assert.ok(q.choices.includes(q.answer));assert.ok(q.explanation);assert.deepEqual(T.find(q.id),q)}
+  for(const q of l.forms)assert.deepEqual(L.question(q.id),q);
+ }
+ assert.equal(T.find('teach:missing:0'),null);
+});
+test('teaching route retains Unicode reference and bounds stage positions',()=>{
+ const S=require('./session.js');
+ const r=S.sanitize({page:'Teaching studio',teachId:'verb-können',teachStep:90,teachCheck:90});
+ assert.equal(r.teachId,'verb-können');assert.equal(r.teachStep,4);assert.equal(r.teachCheck,10);
+ assert.equal(S.sanitize({page:'Teaching studio',teachId:'../bad'}).teachId,null);
+});

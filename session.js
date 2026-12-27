@@ -2,14 +2,14 @@
    here. Learner drafts are stored in the separate encrypted workspace. */
 (function(root){
 'use strict';
-const pages=['Start','Course','Wörter','Training','More','Grammatik','Wissen','Workbook','Fehler','Fortschritt','KI Tutor','Quellen','Reader','Review','Coach','Skill studio'];
+const pages=['Start','Course','Wörter','Training','More','Grammatik','Wissen','Workbook','Fehler','Fortschritt','KI Tutor','Quellen','Reader','Review','Coach','Skill studio','Teaching studio'];
 const routeKey=id=>'deutsch-studio-route:'+id,workspaceKey=id=>'deutsch-studio-workspace:'+id;
 function cleanRef(q){return q&&typeof q.id==='string'&&q.id.length<500&&typeof q.skill==='string'&&q.skill.length<40?{id:q.id,skill:q.skill}:null}
 function sanitize(raw){
  if(!raw||!pages.includes(raw.page))return null;
  const str=(s,max=150)=>typeof s==='string'?s.slice(0,max):null;
  const pos=n=>Number.isSafeInteger(n)&&n>=0?n:0;
- const route={page:raw.page,level:['A1','A2','B1','B2','C1','C2'].includes(raw.level)?raw.level:null,selectedUnit:str(raw.selectedUnit),readerUnit:str(raw.readerUnit),unitTab:['overview','phrases','practice','reading','grammar','connections'].includes(raw.unitTab)?raw.unitTab:'overview',readerTab:['overview','read','vocabulary','write'].includes(raw.readerTab)?raw.readerTab:'overview',scroll:Math.min(1000000,pos(raw.scroll)),quiz:null,review:null};
+ const route={page:raw.page,level:['A1','A2','B1','B2','C1','C2'].includes(raw.level)?raw.level:null,selectedUnit:str(raw.selectedUnit),readerUnit:str(raw.readerUnit),unitTab:['overview','phrases','practice','reading','grammar','connections'].includes(raw.unitTab)?raw.unitTab:'overview',readerTab:['overview','read','vocabulary','write'].includes(raw.readerTab)?raw.readerTab:'overview',teachId:typeof raw.teachId==='string'&&/^[\p{L}\p{N}_-]{1,80}$/u.test(raw.teachId)?raw.teachId:null,teachStep:Math.min(4,pos(raw.teachStep)),teachCheck:Math.min(10,pos(raw.teachCheck)),scroll:Math.min(1000000,pos(raw.scroll)),quiz:null,review:null};
  if(raw.quiz&&Array.isArray(raw.quiz.questions)&&raw.quiz.questions.length<=150){
   const q=raw.quiz.questions.map(cleanRef);
   if(q.length&&q.every(Boolean))route.quiz={questions:q,index:Math.min(q.length,pos(raw.quiz.index)),score:Math.min(q.length,pos(raw.quiz.score)),title:str(raw.quiz.title,200)||'Practice session',missed:Array.isArray(raw.quiz.missed)?raw.quiz.missed.map(cleanRef).filter(Boolean).slice(0,150):[],startedAt:pos(raw.quiz.startedAt)};

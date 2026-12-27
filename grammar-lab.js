@@ -288,7 +288,7 @@ for(const [id,level,topic,title,rule,items] of patterns){
 }
 const byId=new Map(charts.map(c=>[c.id,c]));
 function question(id){
- const m=/^lab:([\w-]+):(\d+):(\d+)$/.exec(id);if(!m)return null;
+ const m=/^lab:([\p{L}\p{N}_-]+):(\d+):(\d+)$/u.exec(id);if(!m)return null;
  const c=byId.get(m[1]);if(!c)return null;
  const i=+m[2],j=+m[3];let prompt,answer;
  if(c.cols[0]==='Pattern'){

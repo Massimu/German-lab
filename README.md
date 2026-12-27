@@ -360,3 +360,17 @@ coach, unit practice and grammar tables use the same local planning logic.
 Word and grammar filters show items needing review. Session summaries break
 results down by skill. These are study suggestions based on recorded evidence,
 not a certified CEFR assessment. No AI service or new profile fields are required.
+
+## Teaching studio
+
+The teaching library covers all 88 existing grammar references. Eighteen
+authored lessons, three per level, add contrasting examples, guided checks,
+hints and transfer tasks. Other references use their existing rules, examples
+and interactive form tables with form checks. Checks feed the normal encrypted
+assessment history, mistake notebook and flashcard review. Transfer writing is
+saved as a private device-local draft and self-checks are explicitly labelled
+as practice. Lesson position is restored on the same device.
+
+Word details also offer a guided meaning, forms, recall and context sequence.
+Reading passages include a workshop for preparation, reading, comprehension
+and writing. These use the existing course material and do not require AI.
