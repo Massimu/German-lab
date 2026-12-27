@@ -23,13 +23,20 @@ storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test l
 let writes=0;
 const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.assets)setTimeout(()=>this.onmessage({data:{id:d.id,result:{available:true,total:d.text.includes('trup')?1:0,unknown:d.text.includes('trup')?[{word:'trup',start:7}]:[]}}}),1);if(d.kind==='init'){context.lastWorkerInit=d;setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1)};if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async e=>e.mock||initialState,createLocalCipher:async()=>({encrypt:async value=>{writes++;return {mock:JSON.parse(JSON.stringify(value))}}}),encrypt:async value=>{writes++;return {mock:value}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
  try{
  assert.ok(root.textContent.includes('Welcome, Test learner'));assert.equal(all(root).filter(e=>e.className.includes('journey-step')).length,6);assert.ok(all(root).some(e=>e.className.includes('journey-step level-c2')));assert.ok(all(ids['st-nav']).some(e=>e.className.includes('desktop-nav')&&e.textContent.includes('Grammar')));
  ids['studio-search'].click();const search=all(document.body).filter(e=>e.className.includes('search-dialog')&&e.open).at(-1);assert.ok(search);const field=all(search).find(e=>e.type==='search');field.value='Haus';field.oninput();assert.ok(search.textContent.includes('Haus'));press('Close',search);
+ press('Grammar',ids['st-nav']);assert.ok(root.textContent.includes('See how German fits together'));
+ const tile=all(root).find(e=>e.className==='lab-tile');assert.ok(tile);tile.click();
+ const labDialog=all(document.body).filter(e=>e.className.includes('lab-dialog')&&e.open).at(-1);assert.ok(labDialog);
+ const form=all(labDialog).find(e=>e.className==='lab-cell');assert.ok(form);form.click();
+ assert.ok(labDialog.textContent.includes('Test this form'));press('Close',labDialog);
+ press('Words',ids['st-nav']);assert.ok(root.textContent.includes('Explore by situation'));
+ press('Today',ids['st-nav']);
  press('Start personal practice');assert.ok(root.textContent.includes('Your personal coach'));
  press('5');assert.ok(root.textContent.includes('Start 5 activities'));
  press('Guided conversation');assert.ok(root.textContent.includes('Your goal: Introduce yourself.'));

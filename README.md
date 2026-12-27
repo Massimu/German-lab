@@ -1,5 +1,22 @@
 # Deutsch Studio
 
+## Grammar Lab and connected vocabulary
+
+Open Grammar Lab from Grammar to browse interactive A1–C2 reference charts.
+Choose a cell to inspect its form, practice it, or add it to spaced review.
+Select words in examples and reading passages to inspect available senses,
+articles, verb forms and related grammar. Vocabulary routes suggest themes
+using your review history. Learning evidence uses the existing profile and
+sync format.
+
+The charts and word analysis are curated learning references. CEFR placement
+is approximate, and ambiguous or unknown forms may require a dictionary lookup.
+The app does not perform a complete grammatical parse of arbitrary text.
+
+Run the regression suite with `node --test tests.cjs` and the interface smoke
+checks with `node ui-smoke.cjs`. After changing app assets, run
+`python3 build_app.py` to rebuild the offline shell fingerprints.
+
 [Open Deutsch Studio](https://massimu.github.io/German-lab/) — an installable,
 mobile-first German learning workspace served by GitHub Pages from `main`.
 No external application backend, paid inference API, scheduled workflow, or

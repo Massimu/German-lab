@@ -608,3 +608,33 @@ test('new visual system supports responsive navigation and semantic card colors'
  assert.match(app,/Refresh app appearance/);
  assert.doesNotMatch(fs.readFileSync(__dirname+'/boot.js','utf8'),/localStorage\.clear|indexedDB\.deleteDatabase|unregister\(/);
 });
+test('grammar lab charts and tracked questions are valid across every level',()=>{
+ const lab=require('./grammar-lab.js'),ids=new Set(),counts={};
+ for(const c of lab.charts){
+  assert.ok(c.title&&c.rule&&c.example&&c.english);
+  assert.ok(c.rows.every(r=>r.length===c.cols.length),c.id);
+  counts[c.level]=(counts[c.level]||0)+1;
+  for(const q of lab.questions(c)){
+   assert.ok(q.answer&&q.prompt&&q.hint);assert.ok(!ids.has(q.id),q.id);ids.add(q.id);
+   assert.deepEqual(lab.question(q.id),q);
+  }
+ }
+ for(const level of data.levels)assert.ok(counts[level]>=6,level);
+ assert.equal(lab.question('lab:missing:0:1'),null);
+ assert.equal(lab.byId.get('def').rows[2][1],'dem');
+ assert.equal(lab.byId.get('poss-euer').rows[0][2],'eure');
+});
+test('word links inspect inflections, ambiguity and separable verbs without guessing unknown verbs',()=>{
+ require('./lexicon.js');const lex=globalThis.LexiconStudio,links=require('./word-links.js'),lab=require('./grammar-lab.js');
+ const words=[{id:'n',de:'Haus',type:'n',article:'das'},{id:'v',de:'arbeiten',type:'vblex'},{id:'s',de:'aufstehen',type:'vblex'}];
+ const index=links.build(words,lex,lab);
+ assert.ok(index.lookup('Häuser').some(x=>x.word?.id==='n'));
+ assert.ok(index.lookup('arbeitest').some(x=>x.word?.id==='v'));
+ assert.ok(index.lookup('stehe','Ich stehe früh auf.').some(x=>x.word?.id==='s'));
+ assert.ok(index.lookup('dem').some(x=>x.chart==='def'));
+ const v=links.regularVerb(words[1]);assert.equal(v.participle,'gearbeitet');assert.equal(v.present[1][1],'arbeitest');
+ assert.equal(links.regularVerb({de:'schließen',type:'vblex'}),null);
+ assert.equal(links.regularVerb({de:'reparieren',type:'vblex'}).participle,'repariert');
+ assert.equal(links.regularVerb({de:'öffnen',type:'vblex'}).present[1][1],'öffnest');
+ for(const q of links.verbQuestions(words[1],lex,lab))assert.deepEqual(links.resolveVerbQuestion(q.id,words,lex,lab),q);
+});

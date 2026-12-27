@@ -521,3 +521,49 @@ dialog .selection-toolbar{position:sticky;bottom:0;left:auto;transform:none;widt
 .word-color-filters .word-chip{font-weight:750;min-width:49px;min-height:40px}
 .word-color-filters .word-chip[aria-pressed="true"]{outline:2px solid var(--deep,#584274);outline-offset:1px}
 @media(min-width:761px){#studio:has(>.update-banner){grid-template-areas:"update update" "header header" "nav content";row-gap:7px}#studio>.update-banner{grid-area:update;margin-top:8px}}
+
+/* Grammar lab and contextual word inspection */
+.lab-hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(180px,.6fr);gap:20px;align-items:center;padding:clamp(20px,3vw,34px);border-radius:26px;background:linear-gradient(125deg,#2c2451,#50378d 70%,#5746a0);color:#fff;box-shadow:0 12px 30px #3420641c}
+.lab-hero .section-label,.lab-hero .st-note{color:#e4dcff}
+.lab-hero h1{font-size:clamp(1.8rem,3vw,3rem);line-height:1.08;letter-spacing:-.05em}
+.lab-hero-copy,.lab-summary{display:grid;gap:8px}
+.lab-summary{background:#ffffff17;border:1px solid #ffffff36;border-radius:17px;padding:15px}
+.lab-number{font-size:1.65rem;letter-spacing:-.04em}
+.lab-summary .progress-track,.lab-summary progress{accent-color:#c5b5ff}
+.lab-filters{display:flex;align-items:stretch;gap:9px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:12px}
+.lab-filters input{flex:1 1 190px}
+.lab-filters select{flex:0 1 auto}
+.lab-grid,.vocab-route-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}
+.lab-tile,.vocab-route{display:grid;gap:9px;align-content:start;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:17px;min-width:0}
+.lab-tile:hover,.vocab-route:hover{border-color:var(--accent);box-shadow:0 5px 16px #39246a15}
+.lab-tile strong,.vocab-route strong{font-size:1.08rem;line-height:1.25;color:var(--ink)}
+.lab-tile .st-note,.vocab-route .st-note{font-weight:450}
+.lab-tile progress,.vocab-route progress{width:100%;height:7px;accent-color:var(--accent)}
+.lab-reference{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px}
+.lab-reference summary{cursor:pointer;font-weight:700}
+.lab-reference-body{display:grid;gap:12px;margin-top:12px}
+.lab-dialog .lab-table-scroll{max-height:49dvh;overflow:auto;overscroll-behavior:contain}
+.lab-table{border-collapse:separate;border-spacing:0;width:100%;font-size:.92rem}
+.lab-table th,.lab-table td{padding:7px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.lab-table thead th{position:sticky;top:0;background:#ede8fa;color:#35266b;z-index:1}
+.lab-table tbody th{position:sticky;left:0;background:#f7f4ff;z-index:1}
+.lab-table tbody tr:nth-child(even) td{background:#faf8ff}
+.lab-cell{background:#eee9ff;color:#413184;border:1px solid #d6cbf7;border-radius:8px;padding:6px 9px;min-height:36px;font-weight:650;white-space:nowrap}
+.lab-inspector,.form-result{display:grid;gap:7px;background:#f4f0ff;border:1px solid #dcd1fa;border-radius:14px;padding:13px}
+.lab-link{border:1px solid #cfc2f4;background:#f1edff;color:#49358c;border-radius:12px;padding:8px 11px;font-size:.86rem;font-weight:650}
+.word-inspector,.lookup-results,.lookup-breakdown{display:grid;gap:9px}
+.word-inspector:empty{display:none}
+.vocab-routes{display:grid;gap:10px;padding:16px;border:1px solid #ded5f2;background:#f0ebfb;border-radius:21px}
+.vocab-route{padding:12px;background:#fff}
+button.lookup-token{display:inline;padding:0 1px;min-height:0;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;letter-spacing:inherit;border-radius:4px;vertical-align:baseline}
+button.lookup-token:hover,button.lookup-token:focus-visible{background:#e5dcff;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:760px){
+ .lab-hero{grid-template-columns:1fr;gap:12px;padding:18px;border-radius:20px}
+ .lab-summary{padding:10px}
+ .lab-filters>*{flex:1 1 130px}
+ .lab-grid,.vocab-route-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .lab-tile{padding:12px;border-radius:14px}
+ .lab-tile .st-note{font-size:.8rem}
+ .lab-table th,.lab-table td{padding:5px}
+}
+@media(max-width:360px){.lab-grid,.vocab-route-grid{grid-template-columns:1fr}}
