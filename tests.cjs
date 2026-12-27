@@ -680,3 +680,23 @@ test('workspace hierarchy preserves routes and validates study tabs',()=>{
  assert.equal(L.validReaderTab('write'),'write');
  assert.equal(L.validReaderTab('unknown'),'overview');
 });
+
+test('study director prioritizes evidence and interleaves skills without duplicate items',()=>{
+ const D=require('./study-director.js'),now=200000000;
+ const word={skill:'Wort',id:'w'},grammar={skill:'Grammatik',id:'g'},newWord={skill:'Wort',id:'new'};
+ const state={events:[{...word,ok:false,at:now-100}],mistakes:{'Wort|w':{}},cards:{'review:Grammatik:g':{due:now-1,rating:'hard'}}};
+ const plan=D.plan({Wort:[newWord,word,word],Grammatik:[grammar]},state,{limit:3,now});
+ assert.deepEqual(plan.map(x=>x.q.id),['w','g','new']);
+ assert.equal(plan[0].reason,'Correct a previous mistake');
+ assert.equal(plan[1].reason,'Scheduled review due');
+ assert.equal(D.summary(plan).skills.length,2);
+ assert.equal(D.needsReview(newWord,state,now),false);
+});
+test('study director ignores self ratings and future evidence as assessments',()=>{
+ const D=require('./study-director.js'),q={skill:'Grammatik',id:'g'},now=200000000;
+ const state={events:[{...q,ok:false,mode:'review',at:now-5},{...q,ok:false,mode:'self-practice',at:now-4},{...q,ok:false,at:now+5}]};
+ const idx=D.index(state,now);
+ assert.equal(idx.latest.size,0);
+ assert.equal(D.assess(q,state,idx,now).reason,'New assessment');
+ assert.deepEqual(D.plan({},state,{now}),[]);
+});

@@ -1,0 +1,37 @@
+/* Shared study surfaces. Layout follows available space and respects zoom. */
+.director-panel{
+ display:grid;gap:16px;padding:clamp(18px,2.4vw,30px);border:1px solid #c8dfd7;
+ border-radius:24px;background:linear-gradient(125deg,#fff 38%,#e8f5ef);box-shadow:0 6px 22px #143f3c0d
+}
+.director-heading{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.director-heading h2{font-size:clamp(1.35rem,2vw,1.9rem);margin:4px 0}
+.director-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
+.director-step{display:flex;align-items:center;gap:10px;min-width:0;padding:12px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.director-step>div{display:grid;gap:3px;flex:1;min-width:0}
+.director-step small{color:var(--muted);font-size:.77rem;line-height:1.35}
+.director-step .level-chip{font-size:.65rem;align-self:start}
+.director-index{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:10px;background:#dff1e9;color:#075d56;font-weight:760;font-size:.8rem}
+.director-step:nth-child(3n+2) .director-index{background:#e8e8fc;color:#504694}
+.director-step:nth-child(3n) .director-index{background:#ffecd9;color:#854c1b}
+.coach-skills>.director-list{grid-column:1/-1;flex-basis:100%;width:100%}
+button[aria-pressed=true].subtle-button{background:var(--soft);border-color:var(--accent);color:var(--accent-dark)}
+.lab-filters .subtle-button{min-height:44px}
+.study-pane>.card .director-list{margin:12px 0}
+.result-skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
+.result-skill{display:grid;gap:4px;background:#f0f6f3;border:1px solid var(--line);border-radius:12px;padding:10px}
+.result-skill small{color:var(--muted)}
+.reference-action-strip{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.reference-action-strip .st-row{flex-wrap:wrap}
+@media(min-width:1200px){
+ .director-panel{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+ .director-heading,.director-panel>.director-list{grid-column:1/-1}
+}
+@media(max-width:900px){.director-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){
+ .director-panel{padding:16px;border-radius:18px;gap:12px}
+ .director-list{grid-template-columns:1fr;gap:7px}
+ .director-step{padding:9px 10px}
+ .director-heading .quiet-pill{white-space:nowrap}
+ .director-panel>.st-row>button{flex:1}
+}
+@media(prefers-reduced-motion:reduce){.director-panel *{animation:none!important;transition:none!important}}

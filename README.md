@@ -350,3 +350,13 @@ profile IDs, encrypted progress, review schedules and private GitHub sync remain
 in use. The progress view groups overview, curriculum, review and backup
 controls. Tab controls support keyboard navigation and horizontal scrolling on
 small screens.
+
+## Personal study planner
+
+The study planner builds short, interleaved sessions from the current level's
+available exercises. It prioritizes unresolved mistakes, due cards, difficult
+ratings and new assessments, then considers recent skill accuracy. The dashboard,
+coach, unit practice and grammar tables use the same local planning logic.
+Word and grammar filters show items needing review. Session summaries break
+results down by skill. These are study suggestions based on recorded evidence,
+not a certified CEFR assessment. No AI service or new profile fields are required.
