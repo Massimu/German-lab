@@ -468,3 +468,20 @@ new material to six topics and avoids multiple variants of one grammar topic
 in a session. An Again rating schedules a later retry. Intervals adapt to
 ratings and lapses, with early practice prevented from inflating intervals.
 Existing profile data and review IDs remain compatible.
+
+## Pair another device
+
+On a signed-in device, open the profile menu or GitHub synchronization and
+choose **Pair another device**. Generate a package and send the encrypted package
+and pairing key separately to your own device. On the new device choose
+**Pair from another device**, paste both, and enter the existing profile password.
+The app verifies the private repository and restores the profile. Remember the
+device only when its browser is protected.
+
+Packages are authenticated with AES-GCM and expire for import after 30 minutes.
+They contain the existing GitHub token. Anyone with both parts can use that token
+with its granted permissions. Expiry does not revoke the token. If exposed, revoke
+it on GitHub and reconnect with a new fine-grained token restricted to the private
+repository with Contents read/write permission. Pairing requires an already
+signed-in device. Without one, use the manual repository and token recovery flow.
+GitHub Pages cannot authenticate a user ID alone or retrieve private credentials.

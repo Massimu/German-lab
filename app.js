@@ -2880,7 +2880,7 @@ function syncPanel(){
   content.replaceChildren();let status=note(syncStatus);status.id='sync-detail-status';status.setAttribute('role','status');
   add(content,status,note('Fortschritt wird verschlüsselt unter users/GitHub-ID/profiles/Profil-ID/progress.enc.json gespeichert. Sync läuft beim geöffneten, entsperrten Profil und mit Internet.'));
   if(cloud?.configured){
-   add(content,note('Permanent private repository: '+cloud.repo),note('Saved on this device. Existing account and progress are reused after refresh and updates.'),btn('Recover earlier progress',progressHistory,'primary'));
+   add(content,btn('Pair another device',exportDevicePairing,'primary'),note('Permanent private repository: '+cloud.repo),note('Saved on this device. Existing account and progress are reused after refresh and updates.'),btn('Recover earlier progress',progressHistory,'primary'));
    let recoveryStatus=note('');
    add(content,btn(cloud.recoveryKey?'Show recovery key':'Enable password recovery',async()=>{
     try{
@@ -2979,7 +2979,7 @@ function profileMenu(){
     profileMenu();
    }catch(e){status.textContent='Gerätespeicher nicht verfügbar.'}
   });
-  add(pc,trust,note('Nur auf deinem privaten, gesperrten Gerät verwenden.'),status,row(btn('Profil sperren',async()=>{
+  add(pc,trust,note('Nur auf deinem privaten, gesperrten Gerät verwenden.'),status,cloud?.configured?btn('Pair another device',exportDevicePairing):null,row(btn('Profil sperren',async()=>{
    await profileWrites;await workspaceWrites;if(profileError)return;persistRoute();
    if(rememberedId){try{await StudioDevice.forget();rememberedId=null}catch(_){alert('Geräteanmeldung konnte nicht entfernt werden. Bitte Browser-Daten prüfen.');return}}
    stopSync();activeQuiz=false;clearSessionPosition();sessionProfile=null;workspace={drafts:{}};state=blank();stop();page='Start';profileLabel();render();profileMenu()
@@ -3019,8 +3019,59 @@ function unlockForm(p){
  if(trust.check.checked){try{await rememberCurrent()}catch(_){alert('Dieses Gerät konnte nicht gemerkt werden.')}}
  }catch(e){status.textContent=e.message}},'primary'),btn('Zurück',profileMenu)),status,refreshAppearanceButton());
 }
+// Transfer the private connection only after an explicit action on the unlocked device.
+function pairingDialog(){
+ const d=el('dialog','','grammar-dialog'),body=el('div','','grammar-content');
+ add(d,body);document.body.append(d);
+ d.addEventListener('close',()=>{body.replaceChildren();d.remove()},{once:true});
+ return {d,body};
+}
+function exportDevicePairing(){
+ if(!cloud?.configured)return;
+ const connection=cloud,{d,body}=pairingDialog(),status=note('');
+ const output=el('div');
+ const generate=btn('Generate pairing package',async()=>{
+  generate.disabled=true;output.replaceChildren();status.textContent='Preparing secure package …';
+  try{
+   const result=await connection.exportPairing();
+   if(!d.open)return;
+   function copyField(label,value,secret){
+    let box=el(secret?'input':'textarea');if(secret)box.type='password';
+    else {box.rows=4;box.spellcheck=false}
+    box.value=value;box.readOnly=true;box.setAttribute('aria-label',label);
+    const copy=btn('Copy '+label,async()=>{
+     try{await navigator.clipboard.writeText(box.value);status.textContent=label+' copied. Keep it private.'}
+     catch(_){box.focus();box.select();status.textContent='Select and copy the highlighted text manually.'}
+    });
+    return add(el('div','','account-field'),el('label',label),box,copy);
+   }
+   add(output,copyField('Encrypted package',result.package,false),copyField('Pairing key',result.key,true));
+   status.textContent='Valid for import for 30 minutes. Send the package and key separately to your own device.';
+  }catch(e){status.textContent=e.message}
+  finally{generate.disabled=false}
+ },'primary');
+ add(body,el('h2','Pair another device'),note('This package contains your private GitHub connection. Share it only with your own device. Anyone with both the package and key can access the repository using your token. Revoke the token on GitHub if it is exposed.'),generate,output,status,btn('Close',()=>d.close()));
+ d.showModal();
+}
+function pairDevice(){
+ const {d,body}=pairingDialog(),bundle=el('textarea'),key=el('input'),status=note('');
+ bundle.rows=4;bundle.placeholder='Paste encrypted package';bundle.spellcheck=false;bundle.setAttribute('aria-label','Encrypted package');
+ key.type='password';key.autocomplete='off';key.placeholder='Pairing key';key.setAttribute('aria-label','Pairing key');
+ d.addEventListener('close',()=>{bundle.value=key.value=''}, {once:true});
+ const proceed=btn('Import connection',async()=>{
+  proceed.disabled=true;
+  try{
+   const paired=await StudioPairing.open(bundle.value,key.value);
+   if(!d.open)return;
+   bundle.value=key.value='';d.close();accountForm('recover',paired);
+  }catch(e){status.textContent=e.message}
+  finally{proceed.disabled=false}
+ },'primary');
+ add(body,el('h2','Pair from another device'),note('On your signed-in device, open GitHub synchronization and choose Pair another device. Paste the package and key here, then enter your existing profile password.'),bundle,key,row(proceed,btn('Cancel',()=>d.close())),status);
+ d.showModal();
+}
 // A GitHub token is required once per device to access a private repository.
-function accountForm(initialMode='register'){
+function accountForm(initialMode='register',paired=null){
  pc.replaceChildren();
  let [nl,name]=field('Display name','text'),[pl,pass]=field('Password (at least 6 characters)','password');
  let [rl,repo]=field('Private GitHub repository','text');repo.placeholder='owner/repository or GitHub URL';repo.autocapitalize='none';repo.spellcheck=false;
@@ -3029,6 +3080,7 @@ function accountForm(initialMode='register'){
  let [tl,token]=field('GitHub fine-grained token','password');token.autocomplete='off';token.spellcheck=false;
  let [il,pid]=field('Existing profile ID (optional)','text');
  let [kl,recovery]=field('Recovery key (optional, if password forgotten)','password');
+ if(paired){repo.value=paired.repo;token.value=paired.token;pid.value=paired.profileId;}
  let mode=el('select');mode.setAttribute('aria-label','Account action');for(const [v,t] of [['register','Create account'],['recover','Sign in / recover']]){let o=el('option',t);o.value=v;mode.append(o)}mode.value=initialMode;
  let trust=trustChoice(),recoverFields=add(el('div'),il,pid,kl,recovery),repeatWrap=add(el('div','','account-field'),repeatLabel,repeat);
  let help=el('details','','account-help');let makeLink=(text,url)=>{let a=el('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a};
@@ -3110,7 +3162,7 @@ function accountForm(initialMode='register'){
   }catch(e){status.textContent=e.message}
   finally{submit.disabled=false;check.disabled=false}
  },'primary');
- add(pc,accountBrand(),el('h2','Your learning account'),note('Your progress belongs to you. Connect your own private GitHub repository once on each device; the public application does not store user data.'),mode,help,
+ add(pc,accountBrand(),el('h2','Your learning account'),note(paired?'Connection imported. Enter the password for your existing profile.':'Your progress belongs to you. Connect your own private GitHub repository once on each device; the public application does not store user data.'),mode,btn('Pair from another device',pairDevice),help,
  add(el('div','','account-field'),nl,name),add(el('div','','account-field'),pl,pass),repeatWrap,
  add(el('div','','account-field'),rl,repo),add(el('div','','account-field'),tl,token),recoverFields,trust.label,note('Only remember your own locked device. A longer unique password is safer.'),row(submit,check,btn('Back',profileMenu)),status,refreshAppearanceButton());change();
 }

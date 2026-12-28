@@ -2,6 +2,7 @@
    Browser timers run only while the app is active. Conflicting edits never auto-overwrite. */
 (function(root){
 'use strict';
+const pairing=typeof module!=='undefined'&&module.exports?require('./device-pairing.js'):root.StudioPairing;
 const CONFIG='deutsch-studio-sync-v1:', META='deutsch-studio-sync-meta-v1:';
 const copy=x=>JSON.parse(JSON.stringify(x));
 async function digest(x){
@@ -116,9 +117,13 @@ function create({id,password,getState,valid,apply,onStatus}){
   }
   await store({repo,token,profileId,recoveryKey:remote.recoveryKey||initialRecoveryKey||null});set('Synchronisiert');schedule();
  }
+ async function exportPairing(){
+  if(!active||!config)throw Error('Unlock and connect your private profile first.');
+  return pairing.create({repo:config.repo,token:config.token,profileId:config.profileId});
+ }
  function disconnect(){clearTimeout(timer);localStorage.removeItem(CONFIG+id);localStorage.removeItem(META+id);config=null;set('Nicht eingerichtet')}
  function close(){active=false;clearTimeout(timer);clearInterval(interval);config=null}
- return {start,schedule,run,inspect,connect,enableRecovery,history,historical,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
+ return {start,schedule,run,inspect,connect,enableRecovery,history,historical,exportPairing,get repo(){return config?.repo||null},get recoveryKey(){return config?.recoveryKey||null},disconnect,close,get profileId(){return config?.profileId||null},get status(){return status},get configured(){return !!config},get conflict(){return conflict}};
 }
 const api={create,decision,digest,mergeProgress};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StudioSync=api;

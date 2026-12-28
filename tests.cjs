@@ -961,3 +961,18 @@ test('feature panel foregrounds meet text contrast targets',()=>{
  const css=fs.readFileSync(__dirname+'/contrast.css','utf8');
  assert.match(css,/\.daily-coach-banner button\.primary\s*\{/);
 });
+test('private device pairing roundtrips without exposing credentials',async()=>{
+ const P=require('./device-pairing.js');
+ const c={repo:'Example/private-repo',token:'github_pat_secret_test',profileId:'12345678-1234-1234-1234-123456789abc'};
+ const now=1700000000000,p=await P.create(c,now);
+ assert.ok(!p.package.includes(c.token)&&!p.package.includes(c.repo));
+ assert.deepEqual(await P.open(p.package,p.key,now+1000),c);
+ await assert.rejects(P.open(p.package,'0'.repeat(32),now),/invalid/);
+ const parts=p.package.split('.');parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1);
+ await assert.rejects(P.open(parts.join('.'),p.key,now),/invalid/);
+ await assert.rejects(P.open(p.package,p.key,now+30*60*1000),/expired/);
+ await assert.rejects(P.open(p.package,p.key,now-300001),/expired/);
+ await assert.rejects(P.create({...c,repo:'owner/../bad'}),/Invalid/);
+ await assert.rejects(P.create({...c,token:''}),/Invalid/);
+ await assert.rejects(P.create({...c,profileId:'invalid'}),/Invalid/);
+});
