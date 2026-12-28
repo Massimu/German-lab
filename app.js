@@ -923,7 +923,7 @@ function home(){
   add(el('div','','workspace-section-head'),add(el('div'),el('span','SKILLS','section-label'),el('h2','Explore your skills')),
    btn('Skill studio',()=>go('Skill studio'),'text-action')),
   add(el('div','','skill-grid'),...focus.slice(0,4).map(s=>skillTile(s))));
- add(body,mast,dailyCoachEntry(),add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
+ add(body,mast,dailyCoachEntry(),add(el('section','','recall-panel'),el('span','SMART LEARNING','section-label'),el('h2','Connect and remember'),note('Explore the grammar pathway or build a review from your learning history.'),row(btn('Smart review',()=>adaptiveRecall(),'primary'),btn('Curriculum map',()=>curriculumMap(),'subtle-button'))),add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
   add(el('div','','teaching-entry'),actionTile('Teaching studio','Guided explanations, worked examples and practice','§',()=>go('Teaching studio'),'tone-mint')),next,skillGrid,
   add(el('div','','workspace-bottom'),btn('Grammar lab',()=>go('Grammatik'),'workspace-shortcut'),
    btn('Word explorer',()=>go('Wörter'),'workspace-shortcut'),btn('Learning map',()=>go('Wissen'),'workspace-shortcut')),
@@ -1321,7 +1321,7 @@ function wordDetail(w){
  btn('Reverse card',()=>{if(ensureReference(w)){d.close();reviewDeck([cardFromQuestion({...questionWord(w),skill:'Schreiben'})],'Writing flashcards')}}),
  w.level==='Reference'?btn('Save to personal deck',()=>ensureReference(w)):null,
  aiButton('Word and usage',wordName(w)+' — '+w.en+'; '+(w.example||''),d)));
- content=connections;add(content,el('h3','Grammar connections'),wordGrammarLinks(w,()=>d.close()));
+ content=connections;add(content,el('h3','Grammar connections'),wordGrammarLinks(w,()=>d.close()),btn('Follow example links in curriculum',()=>{d.close();curriculumMap(null,w.id)},'subtle-button'));
  const neighbors=StudioLearning.themes.filter(t=>t.words.includes(w.de)).flatMap(t=>StudioLearning.themeWords(t,words))
   .filter(x=>x.id!==w.id&&x.level===w.level);
  const relatedWords=[...new Map(neighbors.map(x=>[x.id,x])).values()].slice(0,8);
@@ -1372,11 +1372,105 @@ function resolveQuestion(skill,id){
 function formFlash(qs){
  reviewDeck(qs.map(q=>({...q,front:q.prompt,back:q.hint,extra:'',english:'Case practice',color:'other-color'})),'Kasus');
 }
+let curriculumGraphCache=null;
+function curriculumGraph(){
+ if(!curriculumGraphCache)curriculumGraphCache=StudioCurriculumNetwork.build(StudioSyllabus,{
+  missions:StudioMissions.items,contrasts:StudioGrammarContrasts.rows,words,units:StudioCourse.units});
+ return curriculumGraphCache;
+}
+function curriculumMap(initialId=null,wordId=null){
+ const graph=curriculumGraph(),d=el('dialog','','grammar-dialog curriculum-dialog'),content=el('div','','curriculum-content');
+ const index=StudioGrammarMastery.evidence(state.events);
+ let selected=initialId&&graph.nodes.has(initialId)?initialId:null,level=selected?graph.nodes.get(selected).topic.level:state.level;
+ let wordLinks=wordId?(graph.wordTopics.get(wordId)||[]):null;
+ if(!selected&&wordLinks?.length){selected=wordLinks[0];level=graph.nodes.get(selected).topic.level}
+ function choose(id){if(!graph.nodes.has(id))return;selected=id;level=graph.nodes.get(id).topic.level;draw()}
+ function draw(){
+  content.replaceChildren();add(content,row(el('span','CURRICULUM NETWORK','section-label'),btn('Close',()=>d.close(),'subtle-button')),
+   el('h2','Connected grammar pathways'),note('Follow suggested sequences across levels. Links to examples, missions and words come from the available learning material.'));
+  const selector=el('select');selector.setAttribute('aria-label','Browse grammar level');
+  for(const l of DATA.levels){const o=el('option',l);o.value=l;selector.append(o)}selector.value=level;
+  selector.onchange=()=>{level=selector.value;selected=null;wordLinks=null;draw()};
+  const topics=[...graph.nodes.values()].filter(n=>n.topic.level===level);
+  const covered=topics.filter(n=>StudioGrammarMastery.status(n.topic.id,index).kind==='retained').length;
+  add(content,row(selector,note(covered+' / '+topics.length+' topics with spaced mastery evidence')));
+  const picker=el('select');picker.setAttribute('aria-label','Select grammar topic');
+  const placeholder=el('option','Choose a topic');placeholder.value='';picker.append(placeholder);
+  for(const n of topics){const o=el('option',n.topic.title);o.value=n.topic.id;picker.append(o)}picker.value=selected||'';
+  picker.onchange=()=>{if(picker.value)choose(picker.value)};content.append(picker);
+  if(wordLinks!==null){
+   const links=wordLinks.map(id=>graph.nodes.get(id)?.topic).filter(Boolean);
+   content.append(note(links.length?'Topics containing this exact word in a syllabus example.':'No unambiguous exact example match for this word.'));
+   if(links.length)content.append(row(...links.map(t=>btn(t.title,()=>choose(t.id),'subtle-button'))));
+  }
+  if(!selected){content.append(note('Choose a topic to see its learning links.'));return}
+  const n=StudioCurriculumNetwork.view(graph,selected),t=n.topic,stat=StudioGrammarMastery.status(t.id,index);
+  const panel=add(el('section','','curriculum-card'),el('span',t.level+' · '+t.domain,'section-label'),el('h3',t.title),
+   note(t.rule),el('p',t.example,'teach-sentence'),note('Mastery status · '+stat.kind+' · '+stat.retained+' / 3 spaced checks'),
+   row(btn('Open lesson',()=>{d.close();openSyllabus(t.id)},'primary'),
+    btn('Practice this topic',()=>{d.close();quiz(StudioGrammarMastery.variants.map(v=>StudioGrammarMastery.question(t.id,v)),{title:t.title,onDone:()=>curriculumMap(t.id)})},'subtle-button')));
+  if(n.strands.length)panel.append(note('Learning strands · '+n.strands.join(' · ')));
+  function group(label,items){
+   if(!items.length)return;
+   const grid=el('div','','curriculum-grid');
+   for(const x of items.slice(0,8)){
+    const b=btn('',()=>choose(x.id),'curriculum-link');
+    add(b,el('small',x.level+' · '+x.domain),el('strong',x.title));grid.append(b);
+   }
+   add(panel,el('h3',label),grid);
+  }
+  group('Earlier foundations',n.before);group('Next connections',n.next);
+  const related=n.related.filter(x=>!n.before.some(y=>y.id===x.id)&&!n.next.some(y=>y.id===x.id));
+  group('Related topics',related);
+  if(n.words.length)add(panel,el('h3','Words in the example'),row(...n.words.slice(0,8).map(w=>btn(wordName(w),()=>{d.close();wordDetail(w)},'subtle-button'))));
+  if(n.missions.length)add(panel,el('h3','Practice in a situation'),row(...n.missions.map(m=>btn(m.title,()=>{d.close();openMission(m.id)},'subtle-button'))));
+  if(n.units.length)add(panel,el('h3','Course examples with shared words'),row(...n.units.map(u=>btn(u.level+' · '+u.title,()=>{d.close();state.level=u.level;save();openUnit(u)},'subtle-button'))));
+  if(n.contrasts.length)add(panel,el('h3','Compare examples'),...n.contrasts.map(r=>{
+   const detail=el('details','','teach-model');add(detail,el('summary',r[1]),note(r[2]),el('p',r[3][0]),note(r[3][1]),el('p',r[4][0]),note(r[4][1]));return detail;
+  }));
+  content.append(panel);
+ }
+ d.append(content);document.body.append(d);draw();d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();d.showModal();
+}
+function adaptiveRecall(groups=null,initialScope='all',initialLimit=20){
+ groups=groups||reviewGroups();
+ const d=el('dialog','','grammar-dialog curriculum-dialog'),content=el('div','','curriculum-content');
+ let scope=initialScope,limit=initialLimit;
+ const mistakes=Object.values(state.mistakes).map(m=>resolveQuestion(m.skill,m.id)).filter(Boolean);
+ const retests=DATA.levels.flatMap(l=>StudioGrammarMastery.retests(l,state.events,25));
+ const fresh=[...StudioGrammarMastery.plan(state.level,state.events,25),...groups.fresh.slice(0,200)];
+ function draw(){
+  content.replaceChildren();
+  add(content,row(el('span','SMART RECALL','section-label'),btn('Close',()=>d.close(),'subtle-button')),
+   el('h2','Personal review planner'),note('Due cards come first, followed by unresolved mistakes, spaced grammar retests and up to six new topics. One card per grammar topic keeps sessions varied.'));
+  const scopeRow=row(...[['all','All levels'],['level','Current level']].map(([v,label])=>{
+   const b=btn(label,()=>{scope=v;draw()},'recall-filter');b.setAttribute('aria-pressed',String(scope===v));return b;
+  }));
+  const sizeRow=row(...[10,20,30].map(v=>{const b=btn(v+' cards',()=>{limit=v;draw()},'recall-filter');b.setAttribute('aria-pressed',String(limit===v));return b}));
+  const plan=StudioAdaptiveRecall.plan({scheduled:groups.scheduled,mistakes,retests,fresh,state,level:state.level,scope,limit});
+  add(content,scopeRow,sizeRow,note(plan.length+' cards available for this plan'));
+  const start=btn('Start planned review',()=>{
+   const asCard=q=>{
+    const w=q.skill==='Wort'&&(studyWords().find(w=>w.id===q.id)||vocabularyExtensionIndex.get(q.id));
+    return w?wordCard(w):q.front!==undefined?q:cardFromQuestion(q);
+   };
+   d.close();reviewDeck(plan.map(x=>asCard(x.q)),'Smart recall',{ordered:true,repeatLimit:0,onDone:()=>{if(page==='Review')render()}});
+  },'primary');start.disabled=!plan.length;content.append(start);
+  const list=el('div','','curriculum-grid');
+  for(const x of plan.slice(0,8))list.append(add(el('div','','curriculum-link'),el('span',x.reason,'recall-reason'),
+   el('strong',x.q.skill==='Wort'?x.q.prompt||x.q.id:x.q.skill+' · '+(x.q.level||'Practice')),
+   el('small',x.q.skill)));
+  if(plan.length>8)content.append(note('Preview of the first eight cards.'));
+  content.append(list);
+ }
+ d.append(content);document.body.append(d);draw();d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
+}
+
 function reviewDeck(items,title,options={}){
  if(!items.length){alert('Keine Karten verfügbar.');return}
  let d=el('dialog','','grammar-dialog review-dialog'),queue=options.resume?options.resume.items.map((r,j)=>({q:items[j],repeats:r.repeats})):(options.ordered?items:StudioKnowledge.prioritize(items,state)).slice(0,30).map(q=>({q,repeats:0})),i=options.resume?.index||0,ratings=options.resume?.ratings||{again:0,hard:0,good:0,easy:0};
  let resumeFlip=!!options.resume?.flipped;
- function checkpoint(flipped=false){reviewCheckpoint={items:queue.map(({q,repeats})=>({id:q.id,skill:q.skill,repeats})),index:i,title,ratings,flipped};persistRoute()}
+ function checkpoint(flipped=false){reviewCheckpoint={items:queue.map(({q,repeats})=>({id:q.id,skill:q.skill,repeats})),index:i,title,ratings,flipped,repeatLimit:options.repeatLimit??2};persistRoute()}
 
  function draw(){
   checkpoint(resumeFlip);d.replaceChildren();add(d,row(el('span',title+' · '+Math.min(i+1,queue.length)+' / '+queue.length,'eyebrow'),btn('Schließen',()=>d.close())));
@@ -1395,7 +1489,7 @@ function reviewDeck(items,title,options={}){
    let b=btn('',async()=>{
     for(const node of rates.children)node.disabled=true;
     state.cards[key]=StudioReview.schedule(state.cards[key],rating);ratings[rating]++;
-    if(rating==='again'&&repeats<2)queue.splice(Math.min(queue.length,i+4),0,{q,repeats:repeats+1});
+    if(rating==='again'&&repeats<(options.repeatLimit??2))queue.splice(Math.min(queue.length,i+4),0,{q,repeats:repeats+1});
     await event(q.skill,q.id,rating!=='again',q.hint||q.back,'review');i++;draw();
    },'rate-'+rating);
    add(b,el('strong',label),el('small',next.days?next.days+' d':'10 min'));rates.append(b);
@@ -1438,7 +1532,7 @@ function reviewCenter(){
  const difficult=[...groups.scheduled,...groups.later].filter(q=>['again','hard'].includes(state.cards[reviewKey(q)]?.rating));
  add(body,sectionHeading('Daily review','Keep previously learned words and rules fresh, then add a manageable amount of new material.'),
  add(el('section','','review-overview'),add(el('div'),el('span','Due now','section-label'),el('strong',String(groups.scheduled.length),'review-big'),note('Scheduled cards across all levels')),add(el('div'),el('span','Upcoming','section-label'),el('strong',String(groups.later.length),'review-big'),note('Scheduled for later'))),
- reviewCalendar(),card(el('h2','Recommended review'),note('Up to 20 cards, starting with the oldest scheduled reviews. A mixed review introduces no more than eight new cards.'),btn('Start balanced review',()=>start('mixed',20),'primary')),
+ reviewCalendar(),add(el('section','','recall-panel'),el('span','ADAPTIVE REVIEW','section-label'),el('h2','Review what matters now'),note('Mix due cards, mistakes and spaced retests without repeating the same grammar topic.'),btn('Build smart review',()=>adaptiveRecall(groups),'primary')),card(el('h2','Recommended review'),note('Up to 20 cards, starting with the oldest scheduled reviews. A mixed review introduces no more than eight new cards.'),btn('Start balanced review',()=>start('mixed',20),'primary')),
  add(el('div','','action-grid'),
  actionTile('Scheduled only',groups.scheduled.length+' due cards','↻',()=>groups.scheduled.length?start('due',30):alert('No cards are scheduled right now.'),'tone-purple'),
  actionTile('Hard & retry cards',difficult.length+' saved difficult cards','!',()=>difficult.length?reviewDeck(difficult,'Hard & retry cards',{ordered:true,onDone:()=>render()}):alert('No difficult cards yet.'),'tone-orange'),
@@ -1943,6 +2037,7 @@ function teachingStudio(){
  add(stage,pane,footer);
  add(body,row(btn('← Teaching library',()=>{teachId=null;teachStep=0;teachCheck=0;render();persistRoute()},'subtle-button')),
   header,rail,stage,
+  lesson.syllabus?row(btn('Connected learning map',()=>curriculumMap(lesson.syllabus.id),'subtle-button')):null,
   lesson.syllabus?row(btn('Three-format grammar check',()=>quiz(StudioGrammarMastery.variants.map(v=>StudioGrammarMastery.question(lesson.syllabus.id,v)),{title:lesson.syllabus.title,onDone:()=>openSyllabus(lesson.syllabus.id)}),'subtle-button'),
    btn('Grammar mastery workspace',()=>openGrammarMastery(lesson.syllabus.level),'subtle-button')):null,
   teachId?.startsWith('map-')?missionLinks(teachId.slice(4)):null);
@@ -2120,7 +2215,7 @@ function grammar(){
   if(!reference.open||loaded)return;loaded=true;
   GrammarStudio.render({body:refBody,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck,aiButton,topicDetail,openUnit,interactiveTable,grammarVisual,sentenceText,atlasLinks:ref=>atlasLinks(atlasGraph.linkedCompetencies(ref),'Connected learning competencies')});
  };
- add(body,hero,grammarMasteryCard(),row(btn('Open teaching studio',()=>go('Teaching studio'),'primary'),btn('Grammar contrast studio',grammarContrasts)),filters,count,grid,networkStrip('Connect grammar to practice','Follow a rule into course examples and vocabulary.',[btn('Course pathway',()=>go('Course'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),btn('Skill studio',()=>go('Skill studio'),'network-shortcut')]),row(btn('Visual grammar',visualGrammarLibrary),btn('Saved grammar',savedGrammar)),reference);draw();
+ add(body,hero,grammarMasteryCard(),row(btn('Open teaching studio',()=>go('Teaching studio'),'primary'),btn('Grammar contrast studio',grammarContrasts),btn('Cross-level map',()=>curriculumMap())),filters,count,grid,networkStrip('Connect grammar to practice','Follow a rule into course examples and vocabulary.',[btn('Course pathway',()=>go('Course'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),btn('Skill studio',()=>go('Skill studio'),'network-shortcut')]),row(btn('Visual grammar',visualGrammarLibrary),btn('Saved grammar',savedGrammar)),reference);draw();
 }
 // The learning atlas is derived from existing encrypted answer history.
 function openAtlasResource(node){
@@ -2859,7 +2954,7 @@ async function openProfile(p,password,x){
  }
  if(route?.review){
   const r=route.review,items=r.items.map(q=>{const w=studyWords().find(w=>w.id===q.id)||vocabularyExtensionIndex.get(q.id);return q.skill==='Wort'&&w?wordCard(w):(()=>{const v=resolveQuestion(q.skill,q.id);return v?cardFromQuestion(v):null})()});
-  if(items.every(Boolean))reviewDeck(items,r.title,{resume:r});
+  if(items.every(Boolean))reviewDeck(items,r.title,{resume:r,repeatLimit:r.repeatLimit??2});
  }
  window.scrollTo(0,route?.scroll||0);persistRoute(route?.scroll||0);startSync();
 }

@@ -914,3 +914,50 @@ test('grammar contrasts link to real syllabus topics with checkable answers',()=
  }
  assert.equal(levels.size,6);assert.equal(new Set(c.rows.map(r=>r[0])).size,c.rows.length);
 });
+
+test('curriculum sequences cover every syllabus topic and never point backwards',()=>{
+ const N=require('./curriculum-network.js'),S=require('./grammar-syllabus.js'),M=require('./missions.js'),C=require('./grammar-contrasts.js');
+ const g=N.build(S,{missions:M.items,contrasts:C.rows,words:[{id:'hund',de:'Hund',type:'n'}],units:[]});
+ assert.equal(g.nodes.size,S.items.length);
+ for(const t of S.items){
+  const n=N.view(g,t.id);assert.ok(n.strands.length,t.id+' has no strand');
+  for(const x of n.before)assert.ok(N.levels.indexOf(x.level)<N.levels.indexOf(t.level));
+  for(const x of n.next)assert.ok(N.levels.indexOf(x.level)>N.levels.indexOf(t.level));
+  assert.ok(n.missions.every(m=>m.refs.includes(t.id)));
+ }
+ assert.ok(N.view(g,'a1-acc').next.length);
+});
+test('adaptive recall prioritizes due cards and avoids repeated grammar families',()=>{
+ const R=require('./adaptive-recall.js'),now=200000000;
+ const a={skill:'Grammatik',id:'mastery:a1-acc:form',level:'A1'},b={...a,id:'mastery:a1-acc:context'},
+  c={skill:'Wort',id:'word',level:'A1'},d={skill:'Grammatik',id:'mastery:a1-neg:form',level:'A1'};
+ const state={cards:{[R.key(a)]:{due:now-100,rating:'hard'}},events:[{...d,at:now-1000,ok:true,mode:'quiz'}]};
+ const plan=R.plan({scheduled:[a],mistakes:[b],fresh:[c,d],state,now});
+ assert.equal(plan[0].reason,'Difficult and due');assert.equal(plan.filter(x=>R.family(x.q)===R.family(a)).length,1);
+ assert.ok(plan.some(x=>x.q.id==='word'));assert.ok(!plan.some(x=>x.q.id===d.id));
+});
+test('adaptive recall respects limits and current-level filtering',()=>{
+ const R=require('./adaptive-recall.js'),fresh=Array.from({length:20},(_,i)=>({skill:'Wort',id:'w'+i,level:i<10?'A1':'C1'}));
+ const plan=R.plan({fresh,state:{},level:'A1',scope:'level',limit:30,now:200000000});
+ assert.equal(plan.length,6);assert.ok(plan.every(x=>x.q.level==='A1'));
+});
+test('review intervals adapt to lapses without rewarding early repetitions',()=>{
+ const R=require('./review.js'),now=200000000;
+ const first=R.schedule(null,'easy',now),early=R.schedule(first,'easy',now+1000);
+ assert.equal(early.days,first.days);assert.equal(early.ease,first.ease);
+ const failed=R.schedule(early,'again',now+2000);
+ assert.equal(failed.lapses,1);assert.equal(failed.reps,0);assert.equal(failed.due,now+602000);
+ assert.equal(R.schedule(failed,'good',now+603000).days,1);
+ assert.ok(R.schedule({days:200,rating:'good'},'easy',now).days<=365);
+});
+test('feature panel foregrounds meet text contrast targets',()=>{
+ const luminance=hex=>{
+  const rgb=hex.match(/\w\w/g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+ };
+ const ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+ for(const bg of ['143b43','176c62'])for(const fg of ['f5fffb','c6eee2'])assert.ok(ratio(bg,fg)>=4.5);
+ assert.ok(ratio('123e37','c4f1df')>=4.5);
+ const css=fs.readFileSync(__dirname+'/contrast.css','utf8');
+ assert.match(css,/\.daily-coach-banner button\.primary\s*\{/);
+});

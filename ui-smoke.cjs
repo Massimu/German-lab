@@ -23,7 +23,7 @@ storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test l
 let writes=0;
 const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.assets)setTimeout(()=>this.onmessage({data:{id:d.id,result:{available:true,total:d.text.includes('trup')?1:0,unknown:d.text.includes('trup')?[{word:'trup',start:7}]:[]}}}),1);if(d.kind==='init'){context.lastWorkerInit=d;setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1)};if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async e=>e.mock||initialState,createLocalCipher:async()=>({encrypt:async value=>{writes++;return {mock:JSON.parse(JSON.stringify(value))}}}),encrypt:async value=>{writes++;return {mock:value}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['vocabulary-extension.js','grammar-contrasts.js','daily-coach.js','ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','course-pathway.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','studio-path.js','studio-network.js','studio-connections.js','studio-layers.js','grammar-syllabus.js','grammar-contexts.js','grammar-mastery.js','teaching-studio.js','missions.js','assessment.js','study-director.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['curriculum-network.js','adaptive-recall.js','vocabulary-extension.js','grammar-contrasts.js','daily-coach.js','ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','course-pathway.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','studio-path.js','studio-network.js','studio-connections.js','studio-layers.js','grammar-syllabus.js','grammar-contexts.js','grammar-mastery.js','teaching-studio.js','missions.js','assessment.js','study-director.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
@@ -162,6 +162,16 @@ setTimeout(async()=>{
  press('Short',daily);assert.ok(daily.textContent.includes('Grammar focus'));
  press('Show answer',daily);assert.ok(daily.textContent.includes('Review this answer'));
  press('Next',daily);press('Close',daily);
+ press('Curriculum map');
+ const map=all(document.body).filter(e=>e.className.includes('curriculum-dialog')&&e.open).at(-1);assert.ok(map);
+ const topic=all(map).find(e=>e.attrs['aria-label']==='Select grammar topic');assert.ok(topic);topic.value='a1-acc';topic.onchange();
+ assert.ok(map.textContent.includes('Next connections'));assert.ok(map.textContent.includes('Practice in a situation'));
+ press('Close',map);
+ press('Smart review');
+ const recall=all(document.body).filter(e=>e.className.includes('curriculum-dialog')&&e.open).at(-1);assert.ok(recall);
+ assert.ok(recall.textContent.includes('Personal review planner'));press('10 cards',recall);press('Start planned review',recall);
+ const deck=all(document.body).filter(e=>e.className.includes('review-dialog')&&e.open).at(-1);assert.ok(deck);assert.ok(deck.textContent.includes('Smart recall'));
+ press('Close',deck);
  console.log('PASS: grammar mastery, native workspace switching, connected study and practice navigation');
  }catch(e){console.error(e);process.exitCode=1}
 },100);

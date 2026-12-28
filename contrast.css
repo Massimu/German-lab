@@ -1,0 +1,51 @@
+/* Final surface tokens. Dark feature panels and light study cards each own
+   their foregrounds, including nested headings, controls and interaction states. */
+.daily-coach-banner {
+ --panel-text:#f5fffb; --panel-muted:#c6eee2;
+ color:var(--panel-text);
+}
+.daily-coach-banner .daily-coach-copy h2,
+.daily-coach-banner .daily-coach-copy strong {color:var(--panel-text)}
+.daily-coach-banner .section-label,
+.daily-coach-banner .st-note {color:var(--panel-muted)}
+.daily-coach-banner button.primary {
+ color:#123e37!important; background:#c4f1df; border:1px solid #c4f1df;
+}
+.daily-coach-banner button.primary:hover,
+.daily-coach-banner button.primary:active {color:#123e37!important;background:#e1fff1;border-color:#e1fff1}
+.daily-coach-banner button:focus-visible {outline:3px solid #fff;outline-offset:3px}
+.path-feature .path-primary {color:#143a33}
+.path-feature .path-secondary {color:#fff}
+.path-feature .path-eyebrow,.path-feature .path-feature-copy h2,
+.path-feature .path-feature-copy .st-note {color:#e5fff5}
+.teach-hero h1,.teach-hero .teach-kicker,.teach-hero .st-note,
+.course-network-hero h1,.course-network-hero .st-note,
+.lab-hero h1,.lab-hero h2,.lab-hero .section-label,.lab-hero .st-note,
+.st-hero h1,.st-hero h2,.st-hero .st-note {color:#f1fff8}
+.flip-front,.flip-front .eyebrow,.flip-front .st-note,.flip-front small {color:var(--deep,#5331a6)}
+.flip-back,.flip-back strong,.flip-back p,.flip-back small,.flip-back .eyebrow {color:#fff}
+.word-tile .word-open,.word-tile .word-tile-meaning {color:var(--ink)}
+/* Selected states must remain legible on both light and dark surfaces. */
+.curriculum-card,.recall-panel {
+ background:#f7fbf9;color:#183a35;border:1px solid #c9ded5;
+ border-radius:20px;padding:clamp(16px,3vw,26px);display:grid;gap:12px;
+}
+.curriculum-card .st-note,.recall-panel .st-note {color:#405b53}
+.curriculum-card .section-label,.recall-panel .section-label {color:#176255}
+.curriculum-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+.curriculum-link {
+ display:grid;gap:5px;text-align:left;align-content:start;
+ background:#fff;color:#173b35;border:1px solid #c5dcd2;border-radius:13px;
+ padding:12px;min-height:44px;
+}
+.curriculum-link:hover {background:#e8f5ee;color:#123e35;border-color:#477e6b}
+.curriculum-link small,.curriculum-link .st-note {color:#405b53}
+.recall-filter[aria-pressed=true] {background:#175e50;color:#fff;border-color:#175e50}
+.recall-reason {color:#28594b;background:#e3f2e9;border-radius:8px;padding:3px 8px;font-size:.78rem}
+@media (prefers-contrast:more) {
+ .daily-coach-banner,.curriculum-card,.recall-panel,.curriculum-link {border:2px solid currentColor}
+}
+
+.coach-hero h1,.coach-hero h2,.coach-hero h3,.coach-hero .coach-eyebrow,
+.coach-hero .section-label,.coach-hero .st-note,.coach-hero p,
+.lab-hero h3,.st-hero .section-label,.course-network-hero .section-label {color:#f1fff8}

@@ -16,7 +16,7 @@ function sanitize(raw){
  }
  if(raw.review&&Array.isArray(raw.review.items)&&raw.review.items.length<=100){
   const items=raw.review.items.map(x=>{const ref=cleanRef(x);return ref?{...ref,repeats:Math.min(2,pos(x.repeats))}:null});
-  if(items.length&&items.every(Boolean))route.review={items,index:Math.min(items.length,pos(raw.review.index)),title:str(raw.review.title,200)||'Review',ratings:Object.fromEntries(['again','hard','good','easy'].map(k=>[k,Math.min(100,pos(raw.review.ratings?.[k]))])),flipped:!!raw.review.flipped};
+  if(items.length&&items.every(Boolean))route.review={items,index:Math.min(items.length,pos(raw.review.index)),title:str(raw.review.title,200)||'Review',ratings:Object.fromEntries(['again','hard','good','easy'].map(k=>[k,Math.min(100,pos(raw.review.ratings?.[k]))])),flipped:!!raw.review.flipped,repeatLimit:Number.isInteger(raw.review.repeatLimit)?Math.min(2,pos(raw.review.repeatLimit)):2};
  }
  return route;
 }

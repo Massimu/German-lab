@@ -453,3 +453,18 @@ context to check meaning. Rebuild with `python3 build_enrichment.py`. This uses
 checks linked to existing syllabus topics across A1–C2. Contrast checks record
 practice evidence separately from the three-form mastery checks. These lessons
 extend the syllabus without claiming exhaustive CEFR certification.
+
+## Connected curriculum and adaptive recall
+
+Today → **Curriculum map** connects all 150 existing syllabus topics through
+suggested cross-level strands. Earlier and later links are teaching suggestions,
+not official CEFR prerequisites. Example-word links use exact unambiguous
+lemmas, and course links identify shared example vocabulary. Missions use their
+explicit topic references.
+
+Today → **Smart review** and Daily review → **Build smart review** prioritize
+due cards, unresolved mistakes and spaced grammar retests. The planner limits
+new material to six topics and avoids multiple variants of one grammar topic
+in a session. An Again rating schedules a later retry. Intervals adapt to
+ratings and lapses, with early practice prevented from inflating intervals.
+Existing profile data and review IDs remain compatible.
