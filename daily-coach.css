@@ -1,0 +1,32 @@
+/* The daily session shares the app's typography and respects narrow screens. */
+.daily-coach-banner {
+ display:flex; align-items:center; justify-content:space-between; gap:1rem;
+ padding:clamp(1rem,3vw,1.8rem); margin:1rem 0 1.4rem; border-radius:1.4rem;
+ background:linear-gradient(120deg,#143b43,#176c62); color:#fff;
+ box-shadow:0 10px 24px #153d4320;
+}
+.daily-coach-banner .section-label,.daily-coach-banner .st-note {color:#bce9df}
+.daily-coach-banner h2 {margin:.3rem 0}
+.daily-coach-banner button {flex-shrink:0;background:#c4f1df;color:#123e37;border:0}
+.daily-coach-dialog {width:min(94vw,42rem);max-height:88dvh;overflow:auto}
+.daily-coach-content {display:grid;gap:.8rem}
+.daily-coach-content h2,.daily-coach-content h3,.daily-coach-content p {margin:0}
+.daily-coach-content progress {width:100%;accent-color:#147568}
+.daily-step-list,.daily-choices {display:flex;flex-wrap:wrap;gap:.45rem}
+.daily-step-list span {padding:.4rem .65rem;border-radius:1rem;background:#edf0ef;color:#425657;font-size:.85rem}
+.daily-step-list .current {background:#155f56;color:white}
+.daily-step-list .done {background:#d5eee3;color:#174e42}
+.daily-coach-content .daily-choice,.daily-coach-content .daily-length {
+ border:1px solid #b9ccc6;border-radius:.9rem;background:#f7faf8;color:#173c36;
+ padding:.8rem 1rem;text-align:start;min-height:44px;
+}
+.daily-coach-content .daily-choice[aria-pressed=true] {background:#d0ede2;border-color:#197465;box-shadow:inset 0 0 0 1px #197465}
+.daily-coach-content textarea,.daily-coach-content input {width:100%;box-sizing:border-box}
+.daily-example {background:#e2f1e9;color:#183d35;padding:1rem;border-radius:1rem}
+.daily-coach-content audio {width:100%}
+.daily-feedback:empty {display:none}
+@media(max-width:600px){
+ .daily-coach-banner {align-items:stretch;flex-direction:column}
+ .daily-coach-banner button {width:100%}
+ .daily-choices {flex-direction:column}
+}

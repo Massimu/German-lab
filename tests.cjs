@@ -864,3 +864,32 @@ test('spaced grammar retests become available only after 24 hours',()=>{
  assert.equal(M.retests('A2',[e],12,1000+M.DAY).length,0);
  assert.equal(M.retests('A1',[e,{...e,at:1000+M.DAY}],12,1000+M.DAY).length,0);
 });
+
+test('daily coach creates bounded, unique, level-aware plans for every level',()=>{
+ const dc=require('./daily-coach.js'),course=require('./course.js'),mastery=require('./grammar-mastery.js');
+ for(const level of course.levels){
+  const unit=course.units.find(u=>u.level===level);
+  const grammar=mastery.plan(level,[],25);
+  for(const length of Object.keys(dc.lengths)){
+   const run=dc.build({unit,grammar,events:[],length,id:'test',date:new Date(2026,11,28)});
+   assert.equal(run.day,'2026-12-28');assert.equal(run.level,level);
+   assert.deepEqual(run.stages.map(s=>s.kind),['grammar','input','speak','write','review']);
+   const refs=run.stages.flatMap(s=>s.questions).map(dc.key);
+   assert.equal(new Set(refs).size,refs.length);
+   for(const stage of run.stages)assert.ok(stage.questions.length<=dc.lengths[length]);
+   assert.ok(run.stages[0].questions.every(q=>mastery.resolve(q.id)?.level===level));
+   assert.ok(run.stages[1].questions.some(q=>q.skill==='Lesen'));
+   assert.ok(run.stages[1].questions.some(q=>q.skill==='Hören'));
+   let next=run;for(let i=0;i<5;i++)next=dc.advance(next);
+   assert.equal(next.finished,true);assert.equal(run.stage,0);
+  }
+ }
+});
+test('daily coach prioritizes unresolved evidence and ignores self ratings',()=>{
+ const dc=require('./daily-coach.js'),pool=['a','b','c'].map(id=>({skill:'Grammatik',id}));
+ const events=[{skill:'Grammatik',id:'a',ok:false,at:1},{skill:'Grammatik',id:'b',ok:true,at:2},
+  {skill:'Grammatik',id:'c',ok:false,at:3,mode:'self-practice'}];
+ assert.equal(dc.ranked(pool,events)[0].id,'a');
+ assert.equal(dc.ranked(pool,events)[1].id,'c');
+ assert.equal(dc.ranked([...pool,...pool],events,new Set(['Grammatik|a'])).length,2);
+});

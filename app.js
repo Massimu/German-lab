@@ -328,7 +328,7 @@ function coach(){
   const preview=directedPreview(directed.slice(0,3));summary.append(preview);
   start.textContent='Start '+plan.length+' activities';start.disabled=!plan.length;
  }
- add(body,sectionHeading('Your personal coach','Practice a balanced mix of skills at your chosen level.'),levelRail(),
+ add(body,dailyCoachEntry(),sectionHeading('Your personal coach','Practice a balanced mix of skills at your chosen level.'),levelRail(),
  add(el('div','','coach-hero'),el('span','PERSONAL PRACTICE','coach-eyebrow'),el('h2',u.title),note('Based on your recent answers and the next course unit. No AI model is required.'),el('h3','How much would you like to practice?'),buttons,note('The number is your exercise count, not a time estimate.'),summary,start),
  el('h2','Focus on a skill'),add(el('div','','action-grid'),
  actionTile('Guided conversation','Choose natural responses in a two-turn scenario','↔',()=>missionDialog(u),'tone-mint'),
@@ -738,6 +738,151 @@ function studyWords(){return [...words,...Object.values(state.customWords||{})]}
 function levelWords(){return words.filter(w=>w.level===state.level)}
 // The home workspace brings the next lesson, review queue and skill practice
 // together. All recommendations are derived from the existing profile.
+/* Guided daily sessions use the existing encrypted workspace and profile event
+   pipeline. Audio is held only in memory and is discarded when the dialog closes. */
+function dailyCoachEntry(){
+ const run=workspace.dailyCoach,active=run&&!run.finished;
+ return add(el('section','','daily-coach-banner'),
+  add(el('div','','daily-coach-copy'),el('span','DAILY GERMAN COACH','section-label'),
+   el('h2',active?'Continue your daily session':'Your daily learning studio'),
+   note(active?'Pick up where you stopped, with your answers and review plan intact.':'A guided mix of grammar, comprehension, speaking, writing and targeted review.')),
+  btn(active?'Resume session':'Plan today’s session',openDailyCoach,'primary'));
+}
+function openDailyCoach(){
+ const d=el('dialog','','grammar-dialog daily-coach-dialog'),content=el('div','','daily-coach-content');
+ let recorder=null,stream=null,audioURL=null,recordRequest=0,recording=false;
+ const disposeAudio=()=>{
+  recordRequest++;if(recorder&&recorder.state==='recording')recorder.stop();
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;recorder=null;recording=false;
+  if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null}
+ };
+ function persist(){queueWorkspace()}
+ function stageNext(){
+  workspace.dailyCoach=StudioDailyCoach.advance(workspace.dailyCoach);persist();
+  const r=workspace.dailyCoach;
+  if(r.finished&&!state.events.some(e=>e.skill==='CoachPractice'&&e.id===r.id))
+   event('CoachPractice',r.id,true,'Daily coach session completed','self-practice');
+  disposeAudio();draw();
+ }
+ function start(length){
+  const u=StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state);
+  // Grammar mastery uses independently identified forms and retests.
+  const grammar=[...StudioGrammarMastery.retests(state.level,state.events,5),...StudioGrammarMastery.plan(state.level,state.events,25)];
+  workspace.dailyCoach=StudioDailyCoach.build({unit:u,grammar,events:state.events,length,id:crypto.randomUUID()});
+  persist();draw();
+ }
+ function draw(){
+  content.replaceChildren();
+  const r=workspace.dailyCoach;
+  add(content,row(el('span','DAILY GERMAN COACH','section-label'),btn('Close',()=>d.close(),'subtle-button')));
+  if(!r||(r.finished&&r.day!==StudioDailyCoach.day())){
+   add(content,el('h2','Plan your session'),note('Choose a session length. The coach prioritizes recent mistakes and new material at your study level.'),
+    ...[['short','Short'],['standard','Standard'],['extended','Extended']].map(([k,label])=>btn(label+' · '+StudioDailyCoach.lengths[k]+' questions per review block',()=>start(k),'daily-length')));
+   return;
+  }
+  if(r.finished){
+   add(content,el('h2','Session complete'),note('Your assessed answers and completion have been saved to your profile. Speaking and writing were self-assessed.'),
+    row(btn('Start another session',()=>{workspace.dailyCoach=null;persist();draw()},'primary'),btn('View progress',()=>{d.close();go('Fortschritt')})));
+   return;
+  }
+  const u=StudioCourse.units.find(x=>x.id===r.unitId),stage=r.stages[r.stage];
+  if(!u||!stage){add(content,note('This saved session is unavailable. Your profile progress remains intact.'),btn('Plan a new session',()=>{workspace.dailyCoach=null;persist();draw()}));return}
+  const labels={grammar:'Grammar focus',input:'Read and listen',speak:'Speaking practice',write:'Writing practice',review:'Targeted review'};
+  add(content,el('h2',u.level+' · '+u.title),note('Step '+(r.stage+1)+' of '+r.stages.length+' · '+labels[stage.kind]));
+  const progress=el('progress');progress.max=r.stages.length;progress.value=r.stage;progress.setAttribute('aria-label','Session progress');content.append(progress);
+  const steps=el('div','','daily-step-list');
+  r.stages.forEach((s,i)=>steps.append(el('span',labels[s.kind],i<r.stage?'done':i===r.stage?'current':'')));content.append(steps);
+  if(['grammar','input','review'].includes(stage.kind)){
+   const ref=stage.questions[r.index],q=ref&&resolveQuestion(ref.skill,ref.id);
+   if(!q){add(content,note('This block has no available questions at the current position.'),btn('Continue',stageNext,'primary'));return}
+   add(content,el('h3',labels[stage.kind]+' · '+(r.index+1)+' / '+stage.questions.length),note(q.prompt));
+   if(q.audio)add(content,btn('Play German audio',()=>speakWord(q.audio),'subtle-button'));
+   if(r.checked!==null){
+    add(content,el('strong',r.checked?'Correct':'Review this answer'),note('Answer: '+(Array.isArray(q.answer)?q.answer[0]:q.answer)),note(q.hint||''),
+     row(btn('Explain',()=>contextualTutor(labels[stage.kind],q.prompt+'\nAnswer: '+(Array.isArray(q.answer)?q.answer[0]:q.answer),'Erklären','Explain the rule and give an example.'),'subtle-button'),
+      btn('Next',()=>{r.index++;r.checked=null;persist();if(r.index>=stage.questions.length)stageNext();else draw()},'primary')));
+    return;
+   }
+   const feedback=note('');feedback.setAttribute('aria-live','polite');
+   let selected=null,input=null;
+   const check=(reveal=false)=>{
+    if(r.checked!==null)return;
+    const value=q.choices?selected:input.value;
+    if(!reveal&&(value===null||!String(value).trim())){feedback.textContent='Choose or enter an answer first.';return}
+    const ok=!reveal&&(q.variant?StudioGrammarMastery.correct(q,value):StudioAtlas.correct(q,value));
+    r.checked=ok;event(q.skill,q.id,ok,q.hint||String(q.answer));persist();draw();
+   };
+   if(q.choices){
+    const choices=el('div','','daily-choices');
+    q.choices.forEach(v=>{const b=btn(v,()=>{selected=v;for(const x of choices.children)x.setAttribute('aria-pressed',String(x===b))},'daily-choice');b.setAttribute('aria-pressed','false');choices.append(b)});content.append(choices);
+   }else{input=el('input');input.type='text';input.lang='de';input.setAttribute('aria-label','Your answer');content.append(input);
+    const keys=el('div','','german-keyboard');
+    for(const ch of ['ä','ö','ü','ß','Ä','Ö','Ü'])keys.append(btn(ch,()=>{
+     input.setRangeText(ch,input.selectionStart??input.value.length,input.selectionEnd??input.value.length,'end');input.focus();
+    },'subtle-button'));content.append(keys)}
+   add(content,row(btn('Check answer',()=>check(),'primary'),btn('Show answer',()=>check(true),'subtle-button')),feedback);return;
+  }
+  if(stage.kind==='speak'){
+   add(content,el('h3','Speak in this situation'),note(u.goal),note('Say a short response aloud. You can compare it with the example and optionally record yourself on this device.'));
+   const example=el('div','','daily-example');example.hidden=true;
+   u.phrases.forEach(p=>example.append(add(el('div'),el('strong',p[0]),note(p[1]))));
+   add(content,row(btn('Show / hide example',()=>{example.hidden=!example.hidden}),btn('Listen to example',()=>speakWord(u.phrases[0][0]))),example);
+   const playback=el('audio');playback.controls=true;playback.hidden=true;
+   const info=note('Recording is optional and stays in memory until you close this session.');
+   const rec=btn('Record myself',async()=>{
+    if(recording){if(recorder?.state==='recording')recorder.stop();return}
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){info.textContent='Recording is unavailable in this browser. You can still practice aloud.';return}
+    const request=++recordRequest;rec.disabled=true;
+    try{
+     const s=await navigator.mediaDevices.getUserMedia({audio:true});
+     if(request!==recordRequest){s.getTracks().forEach(t=>t.stop());return}
+     stream=s;const chunks=[];recorder=new MediaRecorder(s);
+     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+     recorder.onstop=()=>{s.getTracks().forEach(t=>t.stop());if(request!==recordRequest)return;
+      if(audioURL)URL.revokeObjectURL(audioURL);
+      audioURL=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType||'audio/webm'}));
+      playback.src=audioURL;playback.hidden=false;recording=false;rec.textContent='Record again';info.textContent='Playback is local and is discarded when you leave this step.';
+     };
+     recorder.start();recording=true;rec.textContent='Stop recording';info.textContent='Recording locally …';
+    }catch(_){info.textContent='Microphone access was unavailable or denied. Practice aloud to continue.'}
+    finally{rec.disabled=false}
+   },'subtle-button');
+   add(content,rec,playback,info,btn('Mark speaking practiced',stageNext,'primary'));return;
+  }
+  if(stage.kind==='write'){
+   const task=StudioPathway.transfers[u.id],draftId='daily-coach:'+r.id+':writing',draft=loadDraft(draftId);
+   if(!task){add(content,note('Write a short response to this situation: '+u.goal));}
+   else add(content,el('h3','Write your own response'),note(task[0]));
+   const area=el('textarea');area.lang='de';area.rows=5;area.maxLength=5000;area.value=draft.text||'';area.placeholder='Write in German …';area.setAttribute('aria-label','German writing draft');
+   const result=el('div','','daily-feedback'),checks=r.checks||[false,false];
+   const done=btn('Finish writing practice',()=>{saveDraft(draftId,area.value,checks);stageNext()},'primary');
+   function update(){done.disabled=!area.value.trim()||!checks.every(Boolean)}
+   area.oninput=()=>{saveDraft(draftId,area.value,checks);result.replaceChildren();update()};
+   content.append(area);
+   add(content,row(btn('Check spelling and basic rules',async()=>{
+    const value=area.value;if(!value.trim())return;
+    result.textContent='Checking …';
+    try{const review=writingReview(value),full=await review.complete;if(area.value!==value)return;
+     result.replaceChildren(note(spellingSummary(full.spelling)));
+     for(const edit of review.base.edits)result.append(note(edit.original+' → '+edit.replacement+' · '+edit.reason));
+    }catch(_){result.textContent='The spelling checker is unavailable.'}
+   }),btn('Get local AI feedback',()=>{if(!area.value.trim()){result.textContent='Write a response first.';return}
+    contextualTutor(u.title,task?task[0]:u.goal,'Korrigieren',area.value)
+   })));
+   content.append(result);
+   if(task){const example=el('p',task[1],'daily-example');example.hidden=true;
+    add(content,btn('Show / hide model response',()=>{example.hidden=!example.hidden}),example)}
+   (task?task.slice(2,4):['I addressed the situation.','I reviewed my German response.']).forEach((label,i)=>{
+    const b=btn(label,()=>{checks[i]=!checks[i];b.setAttribute('aria-pressed',String(checks[i]));saveDraft(draftId,area.value,checks);persist();update()},'daily-choice');
+    b.setAttribute('aria-pressed',String(!!checks[i]));content.append(b);
+   });
+   content.append(done);update();
+  }
+ }
+ d.addEventListener('close',()=>{disposeAudio();d.remove()},{once:true});
+ d.append(content);document.body.append(d);draw();d.showModal();
+}
+
 function home(){
  const counts=StudioLearning.dailySummary(state.events),todayCount=Object.values(counts).reduce((a,b)=>a+b,0);
  const streak=StudioLearning.streak(state.events),due=Object.values(state.cards).filter(c=>c.due<=Date.now()).length;
@@ -778,7 +923,7 @@ function home(){
   add(el('div','','workspace-section-head'),add(el('div'),el('span','SKILLS','section-label'),el('h2','Explore your skills')),
    btn('Skill studio',()=>go('Skill studio'),'text-action')),
   add(el('div','','skill-grid'),...focus.slice(0,4).map(s=>skillTile(s))));
- add(body,mast,add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
+ add(body,mast,dailyCoachEntry(),add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
   add(el('div','','teaching-entry'),actionTile('Teaching studio','Guided explanations, worked examples and practice','§',()=>go('Teaching studio'),'tone-mint')),next,skillGrid,
   add(el('div','','workspace-bottom'),btn('Grammar lab',()=>go('Grammatik'),'workspace-shortcut'),
    btn('Word explorer',()=>go('Wörter'),'workspace-shortcut'),btn('Learning map',()=>go('Wissen'),'workspace-shortcut')),
@@ -2200,6 +2345,11 @@ function mistakes(){
 function progress(){
  let skills=StudioCoach.skills;
  const overview=el('div','','study-pane'),curriculum=el('div','','study-pane'),review=el('div','','study-pane'),backup=el('div','','study-pane');
+ const coached=state.events.filter(e=>e.skill==='CoachPractice'&&e.mode==='self-practice');
+ const coachHistory=card(el('h2','Daily coach sessions'),note(coached.length+' completed sessions · speaking and writing are self-assessed.'),
+  ...[...coached].sort((a,b)=>b.at-a.at).slice(0,5).map(e=>note(new Date(e.at).toLocaleDateString()+' · Session completed')),
+  btn('Open daily coach',openDailyCoach,'subtle-button'));
+ overview.append(coachHistory);
  add(overview,row(btn('GitHub-Sync verwalten',syncPanel),btn('Recover earlier progress',()=>cloud?.configured?progressHistory():syncPanel())),card(el('h2','All-time learning history'),el('strong',state.events.length+' recorded activities'),note(Object.keys(state.cards).length+' reviewed cards · '+Object.values(state.saved).filter(Boolean).length+' saved items across all levels')),note('Encrypted progress is saved locally and synchronized with your private repository.'));
  const days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('de-DE',{weekday:'short'}),count:state.events.filter(e=>new Date(e.at).toDateString()===d.toDateString()).length}});
  let max=Math.max(1,...days.map(d=>d.count));
