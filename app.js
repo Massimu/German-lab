@@ -923,7 +923,7 @@ function home(){
   add(el('div','','workspace-section-head'),add(el('div'),el('span','SKILLS','section-label'),el('h2','Explore your skills')),
    btn('Skill studio',()=>go('Skill studio'),'text-action')),
   add(el('div','','skill-grid'),...focus.slice(0,4).map(s=>skillTile(s))));
- add(body,mast,dailyCoachEntry(),add(el('section','','recall-panel'),el('span','SMART LEARNING','section-label'),el('h2','Connect and remember'),note('Explore the grammar pathway or build a review from your learning history.'),row(btn('Smart review',()=>adaptiveRecall(),'primary'),btn('Curriculum map',()=>curriculumMap(),'subtle-button'))),add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
+ add(body,mast,add(el('section','','recall-panel'),el('span','PERSONAL ROADMAP','section-label'),el('h2','Plan your next steps'),note('Connect recent mistakes, skill evidence and scheduled reviews.'),btn('Open learning roadmap',intelligenceRoadmap,'primary')),dailyCoachEntry(),add(el('section','','recall-panel'),el('span','SMART LEARNING','section-label'),el('h2','Connect and remember'),note('Explore the grammar pathway or build a review from your learning history.'),row(btn('Smart review',()=>adaptiveRecall(),'primary'),btn('Curriculum map',()=>curriculumMap(),'subtle-button'))),add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
   add(el('div','','teaching-entry'),actionTile('Teaching studio','Guided explanations, worked examples and practice','§',()=>go('Teaching studio'),'tone-mint')),next,skillGrid,
   add(el('div','','workspace-bottom'),btn('Grammar lab',()=>go('Grammatik'),'workspace-shortcut'),
    btn('Word explorer',()=>go('Wörter'),'workspace-shortcut'),btn('Learning map',()=>go('Wissen'),'workspace-shortcut')),
@@ -2399,6 +2399,239 @@ function questions(){
  shuffle(DATA.reading.filter(r=>r.level===state.level)).slice(0,2).forEach(r=>q.push({skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}));
  return shuffle(q);
 }
+// The roadmap is derived from existing profile evidence. Resource indexing is
+// lazy so the main dashboard does not build the full curriculum graph.
+let intelligenceResources=null;
+function roadmapResources(){
+ if(intelligenceResources)return intelligenceResources;
+ const list=[...words.map(w=>({id:w.id,skill:'Wort',level:w.level,title:w.de})),
+  ...StudioAssessment.items,...StudioProduction.items,...StudioAtlas.questions,
+  ...StudioCourse.units.flatMap(u=>u.questions.map(q=>({...q,level:q.level||u.level}))),
+  ...StudioSyllabus.items.flatMap(t=>[StudioSyllabus.question(t.id),StudioSyllabus.question(t.id,'order'),
+   ...StudioGrammarMastery.variants.map(v=>StudioGrammarMastery.question(t.id,v))].filter(Boolean).map(q=>({...q,title:t.title}))),
+  ...StudioMissions.items.flatMap(m=>['read','listen','dialog','followup'].map(s=>StudioMissions.question(m.id,s)).filter(Boolean))];
+ intelligenceResources=list.filter(q=>q&&q.id);return intelligenceResources;
+}
+function intelligenceRoadmap(){
+ const d=el('dialog','','grammar-dialog intelligence-dialog'),content=el('div','','grammar-content');
+ function openAction(a){
+  d.close();
+  if(a.kind==='review'){dueReview();return}
+  if(a.kind==='repair'){
+   const r=a.resource,q=resolveQuestion(r.skill,r.id);if(q)quiz([q],{title:'Repair a recent mistake',onDone:()=>{go('Training');intelligenceRoadmap()}});else go('Fehler');return;
+  }
+  if(a.kind==='skill'){skillFocus=a.skill;go('Skill studio')}
+ }
+ function draw(){
+  content.replaceChildren();const plan=StudioIntelligence.build(roadmapResources(),state.events,state.cards,state.level);
+  const first=plan.errors[0]?.resource;
+  const topic=first?.topic||first?.ref||(first?.skill==='Grammatik'?StudioGrammarMastery.resolve(first.id)?.topic||StudioSyllabus.fromQuestion(first.id)?.id.split(':')[1]:null);
+  const foundation=topic?curriculumGraph().nodes.get(topic)?.before: null;
+  const prior=foundation?[...foundation].map(id=>StudioSyllabus.find(id)).find(t=>t&&!state.events.some(e=>e.ok&&e.skill==='Grammatik'&&e.mode!=='review'&&e.mode!=='self-practice'&&(e.id==='syllabus:'+t.id||e.id.startsWith('mastery:'+t.id+':')))):null;
+  const skills=el('div','','intelligence-grid');
+  for(const s of plan.rows)skills.append(add(el('article','','intelligence-tile'),el('strong',skillLabel(s.skill)),
+   note(s.attempted?s.correct+' / '+s.attempted+' latest correct':'No assessed evidence'),
+   note(s.retained+' tasks recalled after 2+ days')));
+  const actions=el('div','','intelligence-list');
+  for(const a of plan.next)actions.append(add(el('article'),el('strong',a.kind==='skill'?'Practice '+skillLabel(a.skill):a.title),
+   note(a.reason),btn('Open activity',()=>openAction(a),'subtle-button')));
+  const forecast=el('div','','intelligence-grid');
+  for(const f of plan.forecast)forecast.append(add(el('div','','intelligence-tile'),
+   el('strong',new Date(f.date).toLocaleDateString(undefined,{weekday:'short',day:'numeric'})),note(f.count+' cards scheduled')));
+  add(content,row(el('h2','Personal learning roadmap'),btn('Close',()=>d.close())),note(state.level+' · Based on distinct recorded tasks, excluding self-ratings.'),
+   el('h3','Recommended next'),actions,prior?row(btn('Suggested foundation: '+prior.title,()=>{d.close();openSyllabus(prior.id)},'subtle-button')):null,row(btn('Skill assessment',()=>{d.close();go('Assessment studio')},'subtle-button'),
+    btn('Speaking studio',()=>{d.close();speakingStudio()},'subtle-button'),btn('Timed mock',()=>{d.close();mockStudio()},'subtle-button'),btn('Timed writing',()=>{d.close();writingSprint()},'subtle-button')),
+   el('h3','Skill evidence'),skills,note('A delayed recall is a correct repeat at least two days after an earlier correct answer. This is a practice indicator, not a CEFR certificate.'),
+   el('h3','Scheduled reviews · 7 days'),forecast);
+ }
+ add(d,content);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
+}
+function speakingStudio(){
+ const d=el('dialog','','grammar-dialog intelligence-dialog'),content=el('div','','grammar-content');
+ let recorder=null,stream=null,audioURL=null,request=0,recording=false,taskIndex=0,speechClock=null;
+ const tasks=StudioSpeaking.items.filter(t=>t.level===state.level);
+ function dispose(){
+  if(speechClock!==null){clearInterval(speechClock);speechClock=null}
+  request++;if(recorder?.state==='recording')recorder.stop();
+  stream?.getTracks().forEach(t=>t.stop());stream=null;recording=false;
+  if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null}
+ }
+ function draw(){
+  dispose();content.replaceChildren();const task=tasks[taskIndex];if(!task)return;
+  const model=el('div','','daily-example');model.hidden=true;
+  const playback=el('audio');playback.controls=true;playback.hidden=true;
+  const info=note('Recording is optional. Audio stays in memory and is discarded when you leave this task.');
+  const rec=btn('Record myself',async()=>{
+   if(recording){if(recorder?.state==='recording')recorder.stop();return}
+   if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){info.textContent='Recording is unavailable in this browser.';return}
+   const ticket=++request;rec.disabled=true;
+   try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(ticket!==request||!d.open){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;const chunks=[];recorder=new MediaRecorder(s);
+    recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    recorder.onstop=()=>{s.getTracks().forEach(t=>t.stop());if(ticket!==request)return;
+     if(audioURL)URL.revokeObjectURL(audioURL);audioURL=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType||'audio/webm'}));
+     playback.src=audioURL;playback.hidden=false;recording=false;rec.textContent='Record again';info.textContent='Local playback is ready.'};
+    recorder.start();recording=true;rec.textContent='Stop recording';info.textContent='Recording locally …';
+   }catch(_){info.textContent='Microphone access was denied or unavailable.';stream?.getTracks().forEach(t=>t.stop());recording=false}
+   finally{rec.disabled=false}
+  },'subtle-button');
+  const topic=StudioSyllabus.find(task.topic),timer=note('Optional speaking timer · 90 seconds');
+  const timed=btn('Start 90-second speaking timer',()=>{
+   if(speechClock!==null){clearInterval(speechClock);speechClock=null;timed.textContent='Start 90-second speaking timer';return}
+   const end=Date.now()+90000;timed.textContent='Stop timer';
+   speechClock=setInterval(()=>{
+    const n=Math.max(0,Math.ceil((end-Date.now())/1000));timer.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+' remaining';
+    if(!n){clearInterval(speechClock);speechClock=null;timed.textContent='Start 90-second speaking timer';if(recorder?.state==='recording')recorder.stop()}
+   },250);
+  },'subtle-button');
+  add(model,el('strong',task.model),note('Compare meaning, word order and endings with your response. Other wording may be valid.'),
+   btn('Listen to example',()=>speakWord(task.model),'subtle-button'));
+  add(content,row(el('h2','Speaking studio'),btn('Close',()=>d.close())),note(state.level+' · Task '+(taskIndex+1)+' / '+tasks.length),
+   row(...tasks.map((t,i)=>{const b=btn(String(i+1),()=>{taskIndex=i;draw()},'subtle-button');b.setAttribute('aria-pressed',String(i===taskIndex));return b})),
+   el('h3',task.title),el('p',task.prompt,'teach-prompt'),
+   row(btn('Show / hide example',()=>{model.hidden=!model.hidden}),topic?btn('Study grammar',()=>{d.close();openSyllabus(topic.id)},'subtle-button'):null),
+   model,row(timed),timer,rec,playback,info,note('Self-check whether your response met the goal and used clear pronunciation. This is self-reported practice.'),
+   btn('Mark speaking practiced',async()=>{await event('Dialog',task.id,true,'Speaking self-practice','self-practice');taskIndex=(taskIndex+1)%tasks.length;draw()},'primary'));
+ }
+ add(d,content);d.addEventListener('close',()=>{dispose();d.remove()},{once:true});document.body.append(d);draw();d.showModal();
+}
+function mockStudio(){
+ const d=el('dialog','','grammar-dialog intelligence-dialog'),content=el('div','','grammar-content');
+ let clock=null,saving=false;
+ function stopClock(){if(clock!==null){clearInterval(clock);clock=null}}
+ function commit(x){
+  const records=StudioMock.records(x),known=new Set(state.events.map(e=>e.eventId));let changed=false;
+  for(const e of records){if(known.has(e.eventId))continue;state.events.push(e);known.add(e.eventId);changed=true;
+   const q=StudioAssessment.find(e.id),k=e.skill+'|'+e.id;
+   if(e.ok)delete state.mistakes[k];else state.mistakes[k]={skill:e.skill,id:e.id,expected:q.hint,at:e.at};
+  }
+  if(state.events.length>20000)state.events=state.events.slice(-20000);
+  return changed?save():Promise.resolve(true);
+ }
+ async function persist(x){
+  const previous=workspace.mockExam;workspace.mockExam=x;await queueWorkspace();
+  if(workspaceError){workspace.mockExam=previous;return false}return true;
+ }
+ async function expire(){
+  if(saving||!d.open)return;const x=workspace.mockExam,next=StudioMock.finish(x);
+  if(!next)return;saving=true;stopClock();const ok=await persist(next);
+  if(ok)await commit(next);saving=false;if(d.open)draw();
+ }
+ async function start(minutes){
+  if(saving)return;const old=workspace.mockExam;
+  if(StudioMock.valid(old)&&old.finishedAt===null&&!confirm('Replace the unfinished mock on this device?'))return;
+  const x=StudioMock.create(state.level,minutes);if(!x)return;
+  saving=true;const ok=await persist(x);saving=false;if(d.open){if(ok)draw();else alert('Could not save the mock checkpoint.')}
+ }
+ function draw(){
+  stopClock();content.replaceChildren();const x=workspace.mockExam;
+  add(content,row(el('h2','Timed mock studio'),btn('Close',()=>d.close())));
+  if(!StudioMock.valid(x)){
+   add(content,note('Original timed practice across six skills. This is not an official exam. The clock continues when you close the app.'),
+    row(...StudioMock.durations.map(m=>btn(m+' minutes',()=>start(m),m===20?'primary':'subtle-button'))));return;
+  }
+  if(x.finishedAt!==null){
+   commit(x);const report=StudioMock.report(x),grid=el('div','','intelligence-grid');
+   for(const [skill,s] of Object.entries(report.skills))grid.append(add(el('div','','intelligence-tile'),el('strong',assessmentLabels[skill]),
+    note(s.correct+' / '+s.total+' answered correctly')));
+   const review=el('details');review.append(el('summary','Review answers and grammar links'));
+   x.run.answers.forEach((v,i)=>{const q=StudioAssessment.find(x.run.ids[i]),t=StudioSyllabus.find(q.ref);
+    review.append(add(el('article','','assessment-skill'),el('strong',v===q.answer?'Correct':'Review'),note(q.prompt),
+     note('Your answer: '+v),el('p',q.answer),note(q.hint),t?btn('Study '+t.title,()=>{d.close();openSyllabus(t.id)},'subtle-button'):null))});
+   add(content,note(report.answered+' / '+report.total+' answered'+(report.expired?' · Time expired':'')),grid,review,
+    note('Results cover this sample of multiple-choice tasks. Use speaking and sentence production for active output.'),
+    row(btn('New mock',async()=>{if(await persist(null))draw()},'primary'),btn('Speaking studio',()=>{d.close();speakingStudio()},'subtle-button'),btn('Timed writing',()=>{d.close();writingSprint()},'subtle-button')));return;
+  }
+  if(StudioMock.remaining(x)<=0){expire();return}
+  const i=x.run.answers.length,q=StudioAssessment.find(x.run.ids[i]);
+  if(!q)return;let selected='';
+  const timer=el('strong'),options=el('div'),choices=[];
+  const next=btn(i===x.run.ids.length-1?'Finish mock':'Next question',async()=>{
+   if(saving)return;const n=StudioMock.answer(x,selected);if(!n){if(!StudioMock.remaining(x))expire();return}
+   saving=true;next.disabled=true;const ok=await persist(n);if(ok&&n.finishedAt!==null)await commit(n);
+   saving=false;if(d.open){if(ok)draw();else{next.disabled=false;alert('Could not save this answer. Try again.')}}
+  },'primary');next.disabled=true;
+  for(const c of x.run.choices[i]){
+   const b=btn(c,()=>{selected=c;choices.forEach(v=>v.setAttribute('aria-pressed',String(v===b)));next.disabled=false},'mock-option');
+   b.setAttribute('aria-pressed','false');choices.push(b);options.append(b);
+  }
+  function tick(){const seconds=StudioMock.remaining(x);timer.textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');if(!seconds)expire()}
+  add(content,add(el('div','','mock-clock'),el('span','Time remaining'),timer),note(x.run.level+' · Question '+(i+1)+' / '+x.run.ids.length+' · '+assessmentLabels[q.skill]),
+   progressBar(100*i/x.run.ids.length,'Mock progress'),
+   q.skill==='Hören'?btn('▶ Listen',()=>speakWord(q.stimulus),'subtle-button'):q.stimulus?el('p',q.stimulus,'mission-passage'):null,
+   el('p',q.prompt,'teach-prompt'),options,row(next,btn('Close and keep timer',()=>d.close(),'subtle-button')));
+  tick();clock=setInterval(tick,1000);
+ }
+ add(d,content);d.addEventListener('close',()=>{stopClock();d.remove()},{once:true});document.body.append(d);d.showModal();draw();
+}
+// Timed writing drafts are encrypted in the device workspace. Only the
+// self-reported completion event is included in the synced learning profile.
+function writingSprint(){
+ const d=el('dialog','','grammar-dialog intelligence-dialog'),content=el('div','','grammar-content');
+ let clock=null,finishing=false;
+ function stopClock(){if(clock!==null){clearInterval(clock);clock=null}}
+ async function storeRun(run){const previous=workspace.writingSprint;workspace.writingSprint=run;await queueWorkspace();
+  if(workspaceError){workspace.writingSprint=previous;return false}return true}
+ async function finish(){
+  const r=workspace.writingSprint;if(finishing||!StudioWritingSprints.valid(r)||r.finishedAt!==null)return;
+  finishing=true;stopClock();const next={...r,finishedAt:Math.max(r.startedAt,Date.now())};
+  const ok=await storeRun(next);finishing=false;if(d.open){if(ok)draw();else alert('Could not save your writing checkpoint.')}
+ }
+ async function start(task,minutes){
+  const old=workspace.writingSprint;
+  if(StudioWritingSprints.valid(old)&&old.finishedAt===null&&!confirm('Replace the unfinished writing timer? The old draft remains on this device.'))return;
+  const r=StudioWritingSprints.create(task.id,minutes);if(r&&await storeRun(r)&&d.open)draw();
+ }
+ function draw(){
+  stopClock();content.replaceChildren();const r=workspace.writingSprint;
+  add(content,row(el('h2','Timed writing practice'),btn('Close',()=>d.close())));
+  if(!StudioWritingSprints.valid(r)){
+   const tasks=StudioWritingSprints.items.filter(t=>t.level===state.level);
+   add(content,note('Choose an original writing task and a time limit. Your draft stays encrypted on this device.'));
+   for(const task of tasks)add(content,add(el('article','','assessment-skill'),el('h3',task.title),note(task.prompt),
+    row(...StudioWritingSprints.durations.map(m=>btn(m+' min',()=>start(task,m),m===10?'primary':'subtle-button')))));return;
+  }
+  const task=StudioWritingSprints.items.find(t=>t.id===r.taskId),draftId='sprint:'+r.id,draft=loadDraft(draftId);
+  add(content,el('h3',task.title),note(task.prompt));
+  if(r.finishedAt===null&&StudioWritingSprints.remaining(r)<=0){finish();return}
+  if(r.finishedAt!==null){
+   const checks=[...(draft.checks||[])],status=note('Review your draft against the criteria. This is self-assessment.');
+   if(draft.text){
+    const feedback=el('div','','daily-feedback');
+    add(content,btn('Check spelling and basic rules',async()=>{
+     feedback.textContent='Checking …';
+     try{const review=await writingReview(draft.text).complete;feedback.textContent=writingContext(review);if(review.corrected!==draft.text)add(feedback,el('p',review.corrected,'reference-answer'))}
+     catch(_){feedback.textContent='The local spelling check is unavailable.'}
+    },'subtle-button'),feedback);
+    const tutor=el('details');add(tutor,el('summary','Optional local AI feedback'),tutorPanel({mode:'Korrigieren',topic:task.title,text:draft.text}));content.append(tutor);
+   }
+   add(content,el('p',draft.text||'No draft was saved.','st-output'),status);
+   task.checks.forEach((c,i)=>add(content,btn((checks[i]?'Reviewed · ':'Review · ')+c,()=>{
+    checks[i]=!checks[i];saveDraft(draftId,draft.text,checks);draw();
+   },'subtle-button')));
+   add(content,row(btn('Study grammar',()=>{d.close();openSyllabus(task.topic)},'subtle-button'),
+    btn('Record writing practiced',async()=>{
+     const eventId='writing-sprint:'+r.id;
+     if(!state.events.some(e=>e.eventId===eventId)){
+      state.events.push({eventId,skill:'Schreiben',id:task.id,ok:true,mode:'self-practice',at:Date.now()});
+      if(state.events.length>20000)state.events=state.events.slice(-20000);
+      await save();
+     }
+     status.textContent='Self-practice recorded. The draft stays on this device.';
+    },'primary'),btn('Choose another task',async()=>{if(await storeRun(null))draw()},'subtle-button')));return;
+  }
+  const timer=el('strong'),area=el('textarea');area.value=draft.text||'';area.lang='de';area.maxLength=5000;area.rows=7;
+  area.setAttribute('aria-label','Timed German writing draft');
+  area.oninput=()=>{if(StudioWritingSprints.remaining(r)>0)saveDraft(draftId,area.value);else{area.value=loadDraft(draftId).text;finish()}};
+  add(content,add(el('div','','mock-clock'),el('span','Time remaining'),timer),area,
+   row(btn('Finish writing',()=>{saveDraft(draftId,area.value);finish()},'primary'),btn('Close and keep timer',()=>d.close(),'subtle-button')));
+  function tick(){const n=StudioWritingSprints.remaining(r);timer.textContent=Math.floor(n/60)+':'+String(n%60).padStart(2,'0');if(!n)finish()}
+  tick();clock=setInterval(tick,1000);
+ }
+ add(d,content);d.addEventListener('close',()=>{stopClock();d.remove()},{once:true});document.body.append(d);d.showModal();draw();
+}
 // Guided production uses the same encrypted quiz history, review cards and
 // resumable sessions as the rest of the studio.
 function productionStudio(topic=null){
@@ -2411,7 +2644,7 @@ function productionStudio(topic=null){
   const latest=new Map();for(const e of attempts){if(!latest.has(e.id)||latest.get(e.id).at<=e.at)latest.set(e.id,e)}
   const correct=[...latest.values()].filter(e=>e.ok).length,weak=[...latest.values()].filter(e=>!e.ok).length;
   const format=el('select');format.setAttribute('aria-label','Exercise format');
-  for(const [v,label] of [['','All formats'],['translate','Translation'],['repair','Sentence repair'],['reorder','Sentence building']]){
+  for(const [v,label] of [['','All formats'],['translate','Translation'],['repair','Sentence repair'],['reorder','Sentence building'],['collocation','Advanced expressions']]){
    const o=el('option',label);o.value=v;format.append(o);
   }
   const planArea=el('div','','production-grid');
@@ -2421,7 +2654,7 @@ function productionStudio(topic=null){
    const tasks=plan();
    for(const x of tasks){
     const t=StudioSyllabus.find(x.q.topic);
-    add(planArea,add(el('article','','production-stat'),el('strong',x.q.type==='repair'?'Repair':x.q.type==='translate'?'Translate':'Build'),
+    add(planArea,add(el('article','','production-stat'),el('strong',x.q.type==='repair'?'Repair':x.q.type==='translate'?'Translate':x.q.type==='collocation'?'Expression':'Build'),
      el('span',t?.title||level),note(x.reason)));
    }
    start.disabled=!tasks.length;cards.disabled=!tasks.length;
@@ -2454,7 +2687,7 @@ function practice(){
   actionTile('Continue course','Situations, grammar and phrases','▤',()=>openUnit(StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state)),'tone-mint'),
   actionTile('Personal coach','Choose 5, 10 or 15 activities','▷',()=>go('Coach'),'tone-blue'),
   actionTile('Reading and listening','Practice a full passage','R',()=>openReader(StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state)),'tone-mint')),
-  atlasLevelCard(state.level),card(el('h2','Sentence production studio'),note('Write, repair and build complete sentences with targeted feedback and adaptive review.'),btn('Open sentence studio',()=>productionStudio(),'primary')),card(el('h2','Mixed practice'),note('Mix vocabulary, grammar and reading at your study level.'),
+  atlasLevelCard(state.level),card(el('h2','Learning intelligence'),row(btn('Personal roadmap',intelligenceRoadmap,'primary'),btn('Speaking studio',speakingStudio,'subtle-button'),btn('Timed mock studio',mockStudio,'subtle-button'),btn('Timed writing',writingSprint,'subtle-button'))),card(el('h2','Sentence production studio'),note('Write, repair and build complete sentences with targeted feedback and adaptive review.'),btn('Open sentence studio',()=>productionStudio(),'primary')),card(el('h2','Mixed practice'),note('Mix vocabulary, grammar and reading at your study level.'),
    row(btn('Test starten',()=>quiz(questions()),'primary'),btn('Skill studio',()=>go('Skill studio')))));
  const skills=add(el('div','','study-pane'),card(el('h2','Focused skills'),note('Choose a skill or open a structured workbook.'),
   row(btn('Skill studio',()=>go('Skill studio'),'primary'),btn('Open workbook',()=>go('Workbook')))),
@@ -2528,7 +2761,7 @@ function quiz(qs,options={}){
    add(feedback,!saved?note('Could not save this answer locally. Export a backup from Progress before closing.'):null,el('strong',ok?'Correct!':revealed?'Reference answer':q.reference?'Compare with the reference':'Not quite'),!ok?el('p',answers[0],'reference-answer'):null,note(isAtlas?StudioAtlas.explain(q,value,ok,revealed):(q.hint||'')));
    if(q.kind==='passage'&&q.mode==='listen')add(feedback,add(el('details','','quiz-passage'),el('summary','Show transcript'),el('p',q.passage,'reader-passage')));
    if(q.production&&!ok&&!revealed)add(feedback,productionComparison(q,value));
-   if(q.production){const topic=StudioSyllabus.find(q.topic);if(topic)add(feedback,btn('Study: '+topic.title,()=>openSyllabus(topic.id),'subtle-button'));}
+   if(q.production){const topic=StudioSyllabus.find(q.topic);if(topic)add(feedback,row(btn('Study: '+topic.title,()=>openSyllabus(topic.id),'subtle-button'),btn('Explore reference words',()=>translateSelection(answers[0]),'subtle-button')));}
    if(q.reference&&!q.production&&!ok&&!revealed){
     add(feedback,note('A different German phrasing may also be correct. The offline exercise checks this reference answer; ask the local tutor if you want feedback on alternatives.'));
    }

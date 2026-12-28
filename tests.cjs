@@ -979,8 +979,8 @@ test('private device pairing roundtrips without exposing credentials',async()=>{
 test('sentence production covers all levels and links to real grammar topics',()=>{
  const P=require('./production-studio.js'),S=require('./grammar-syllabus.js'),ids=new Set();
  for(const l of data.levels){
-  const qs=P.items.filter(q=>q.level===l);assert.equal(qs.length,8);
-  assert.equal(new Set(qs.map(q=>q.type)).size,3);
+  const qs=P.items.filter(q=>q.level===l);assert.ok(qs.length>=8);
+  assert.ok(new Set(qs.map(q=>q.type)).size>=3);
   for(const q of qs){assert.ok(!ids.has(q.id));ids.add(q.id);assert.equal(S.find(q.topic)?.level,l);assert.ok(q.hint&&q.prompt&&P.correct(q,q.answer[0]));}
  }
 });
@@ -999,4 +999,50 @@ test('production planner prioritizes errors and filters topics and formats',()=>
  assert.equal(plan[0].q.id,q.id);assert.equal(plan[0].reason,'Previous error');
  assert.ok(P.plan('B1',[],{},{topic:q.topic,type:q.type}).every(x=>x.q.topic===q.topic&&x.q.type===q.type));
  assert.equal(P.plan('A1',[],{},{topic:q.topic}).length,0);
+});
+test('roadmap separates levels, self ratings and delayed recall',()=>{
+ const I=require('./learning-intelligence.js'),day=I.DAY,now=1700000000000;
+ const resources=[{skill:'Grammatik',id:'g',level:'A1'},{skill:'Wort',id:'w',level:'B1'}];
+ const events=[{skill:'Grammatik',id:'g',ok:true,at:now-3*day},{skill:'Grammatik',id:'g',ok:true,at:now},
+  {skill:'Wort',id:'w',ok:false,at:now},{skill:'Grammatik',id:'g',ok:false,at:now,mode:'review'}];
+ const p=I.build(resources,events,{'review:Grammatik:g':{due:now-1}},'A1',now);
+ const g=p.rows.find(x=>x.skill==='Grammatik');assert.equal(g.attempted,1);assert.equal(g.correct,1);assert.equal(g.retained,1);
+ assert.equal(p.rows.find(x=>x.skill==='Wort').attempted,0);assert.equal(p.due,1);assert.equal(p.forecast.length,7);
+ const reset=I.build(resources,[...events,{skill:'Grammatik',id:'g',ok:false,at:now+1}],{},'A1',now+1);
+ assert.equal(reset.rows.find(x=>x.skill==='Grammatik').retained,0);assert.equal(reset.next[0].kind,'repair');
+});
+test('timed mock keeps deadline and records only submitted answers once',()=>{
+ const M=require('./mock-exam.js'),A=require('./assessment.js'),now=1700000000000,id='12345678-1234-1234-1234-123456789abc';
+ let x=M.create('B2',10,now,()=>.5,id);assert.ok(M.valid(x));assert.equal(M.remaining(x,now),600);
+ assert.equal(M.create('A1',7,now,Math.random,id),null);assert.equal(M.answer(x,'invalid',now),null);
+ const q=A.find(x.run.ids[0]);x=M.answer(x,q.answer,now+1000);assert.equal(x.run.answers.length,1);
+ assert.equal(M.answer(x,x.run.choices[1][0],x.deadline),null);assert.equal(M.finish(x,x.deadline-1),null);
+ x=M.finish(x,x.deadline);assert.ok(M.report(x).expired);assert.equal(M.report(x).answered,1);
+ assert.equal(M.records(x).length,1);assert.ok(M.records(x)[0].ok);assert.equal(M.finish(x,x.deadline+1),null);
+});
+test('mock completion and speaking links cover all six levels',()=>{
+ const M=require('./mock-exam.js'),A=require('./assessment.js'),S=require('./speaking-studio.js'),G=require('./grammar-syllabus.js');
+ for(const level of data.levels){
+  let x=M.create(level,20,1700000000000,Math.random,'12345678-1234-1234-1234-123456789abc');
+  for(const id of x.run.ids)x=M.answer(x,A.find(id).answer,x.startedAt+1);
+  assert.equal(M.report(x).expired,false);assert.equal(M.records(x).length,12);
+  const ts=S.items.filter(t=>t.level===level);assert.equal(ts.length,3);assert.ok(ts.every(t=>G.find(t.topic)?.level===level&&t.model));
+ }
+});
+test('advanced expression practice is connected to its grammar level',()=>{
+ const P=require('./production-studio.js'),G=require('./grammar-syllabus.js');
+ for(const l of ['B2','C1','C2']){
+  const qs=P.items.filter(q=>q.level===l&&q.type==='collocation');assert.equal(qs.length,4);
+  assert.ok(qs.every(q=>G.find(q.topic)?.level===l&&P.correct(q,q.answer[0])));
+ }
+});
+test('writing sprints have linked criteria and fixed deadlines',()=>{
+ const W=require('./writing-sprints.js'),G=require('./grammar-syllabus.js'),now=1700000000000,id='12345678-1234-1234-1234-123456789abc';
+ for(const l of data.levels){
+  const tasks=W.items.filter(t=>t.level===l);assert.equal(tasks.length,2);
+  for(const t of tasks){assert.equal(G.find(t.topic)?.level,l);assert.equal(t.checks.length,3)}
+ }
+ const r=W.create(W.items[0].id,5,now,id);assert.ok(W.valid(r));assert.equal(W.remaining(r,now),300);
+ assert.equal(W.remaining(r,now+300000),0);assert.equal(W.create(W.items[0].id,1,now,id),null);
+ assert.ok(!W.valid({...r,deadline:r.deadline+1}));
 });

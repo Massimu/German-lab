@@ -1,0 +1,11 @@
+/* Responsive panels for the roadmap, speaking practice and timed mocks. */
+.intelligence-dialog{width:min(760px,94vw);max-width:94vw}
+.intelligence-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+.intelligence-tile{background:#e8f4ef;border:1px solid #c1ded1;color:#17453d;padding:15px;border-radius:14px;display:grid;gap:7px;min-width:0}
+.intelligence-tile strong{font-size:1.15rem}
+.intelligence-list{display:grid;gap:10px}
+.intelligence-list>article{background:var(--surface,#fff);border:1px solid #d5e1dc;border-radius:14px;padding:14px;display:grid;gap:6px}
+.mock-clock{position:sticky;top:0;background:#17313a;color:#fff;padding:12px 16px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums;z-index:1}
+.intelligence-dialog audio{width:100%}
+.intelligence-dialog .mock-option{display:block;width:100%;text-align:left;margin:6px 0}
+.intelligence-dialog .mock-option[aria-pressed=true]{background:#d4f1e7;color:#13453f;border-color:#087b70}

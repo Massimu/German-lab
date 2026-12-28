@@ -489,7 +489,7 @@ GitHub Pages cannot authenticate a user ID alone or retrieve private credentials
 ## Sentence production studio
 
 Open **Practice → Sentence production studio** to translate, repair and
-reorder complete German sentences. The 48 original tasks span A1–C2 and link
+reorder complete German sentences. The 84 original tasks span A1–C2 and link
 to their grammar lessons. Teaching studio lessons with a matching task also
 open the corresponding focused practice. Sessions use the existing encrypted
 profile, resumable quiz checkpoints, mistake notebook and flashcard scheduler.
@@ -499,3 +499,29 @@ The offline checker compares against curated reference answers and preserves
 German capitalization and umlauts. Word comparisons are suggestions relative
 to the reference, so valid alternative wording can differ. This is guided
 practice and is not an unrestricted grammar or translation evaluator.
+
+
+## Learning roadmap and productive practice
+
+Open **Today → Open learning roadmap** for a level-specific view of distinct
+assessed tasks, delayed recall, recent errors and the next seven days of
+scheduled cards. Suggested foundations come from the curriculum graph.
+Recommendations are practice guidance, not a CEFR certification.
+
+**Practice → Learning intelligence** provides the roadmap, speaking studio,
+timed mock studio and timed writing. The speaking studio includes 18 original
+prompts, optional 90-second timing and local microphone recording where the
+browser permits it. Recordings remain in memory and are discarded on leaving
+the task. No automatic pronunciation grade is produced.
+
+Timed mocks use 12 original multiple-choice tasks per level from the diagnostic
+bank. The deadline continues while the app is closed. Submitted results sync
+as normal profile events when the private connection is available. These are
+self-study mocks and have no affiliation with official examinations.
+
+Timed writing includes 12 original open prompts, checklists, optional local
+spelling and basic-rule feedback, and optional local AI feedback. Drafts and
+unfinished timers are encrypted in the device workspace. Only self-practice
+completion syncs with the profile. The writing and speaking self-checks do not
+count as automatically assessed proficiency. The sentence studio includes
+additional B2–C2 expressions and curated alternative answers.

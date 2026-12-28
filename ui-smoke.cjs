@@ -12,7 +12,8 @@ class Element{
  get childNodes(){return this.children} get lastChild(){return this.children.at(-1)} get firstChild(){return this.children[0]}
  append(...c){this.children.push(...c)} prepend(...c){this.children.unshift(...c)}
  replaceChildren(...c){this._text='';this.children=c} setAttribute(k,v){this.attrs[k]=v}
- addEventListener(){} remove(){} focus(){} showModal(){this.open=true} close(){this.open=false}
+ addEventListener(type,fn,options={}){(this.listeners??={})[type]??=[];this.listeners[type].push({fn,once:options.once})}
+ remove(){} focus(){} showModal(){this.open=true} close(){this.open=false;const list=this.listeners?.close||[];if(this.listeners)this.listeners.close=list.filter(x=>!x.once);for(const x of list)x.fn({target:this})}
  click(){if(!this.disabled&&!this.hidden)return this.onclick?.({stopPropagation(){}})}
 }
 const ids={};for(const id of ['studio','st-body','st-nav','sync-btn','profile-dialog','profile-content','profile-btn','ai-indicator','studio-search'])ids[id]=new Element('div');
@@ -23,7 +24,7 @@ storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test l
 let writes=0;
 const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.assets)setTimeout(()=>this.onmessage({data:{id:d.id,result:{available:true,total:d.text.includes('trup')?1:0,unknown:d.text.includes('trup')?[{word:'trup',start:7}]:[]}}}),1);if(d.kind==='init'){context.lastWorkerInit=d;setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1)};if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async e=>e.mock||initialState,createLocalCipher:async()=>({encrypt:async value=>{writes++;return {mock:JSON.parse(JSON.stringify(value))}}}),encrypt:async value=>{writes++;return {mock:value}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['curriculum-network.js','adaptive-recall.js','vocabulary-extension.js','grammar-contrasts.js','daily-coach.js','ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','course-pathway.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','studio-path.js','studio-network.js','studio-connections.js','studio-layers.js','grammar-syllabus.js','grammar-contexts.js','grammar-mastery.js','teaching-studio.js','missions.js','assessment.js','production-studio.js','study-director.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['curriculum-network.js','adaptive-recall.js','vocabulary-extension.js','grammar-contrasts.js','daily-coach.js','ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','course-pathway.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','studio-path.js','studio-network.js','studio-connections.js','studio-layers.js','grammar-syllabus.js','grammar-contexts.js','grammar-mastery.js','teaching-studio.js','missions.js','assessment.js','production-studio.js','learning-intelligence.js','speaking-studio.js','mock-exam.js','writing-sprints.js','study-director.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
@@ -179,6 +180,30 @@ setTimeout(async()=>{
  press('Check answer');await new Promise(r=>setTimeout(r,15));assert.ok(root.textContent.includes('Word comparison'));
  await context.flushStudioProfile();assert.ok(JSON.parse(storage['deutsch-studio-profile-v1:test']).envelope.mock.events.some(e=>e.id.startsWith('production:')&&!e.ok));
  press('Continue');assert.ok(root.textContent.includes('Sentence production'));
+ press('Today',ids['st-nav']);press('Open learning roadmap');
+ const roadmap=all(document.body).filter(e=>e.className.includes('intelligence-dialog')&&e.open).at(-1);assert.ok(roadmap);
+ assert.ok(roadmap.textContent.includes('Skill evidence'));assert.ok(roadmap.textContent.includes('Scheduled reviews'));
+ press('Close',roadmap);press('Practice',ids['st-nav']);
+ press('Speaking studio');
+ const speaking=all(document.body).filter(e=>e.className.includes('intelligence-dialog')&&e.open).at(-1);assert.ok(speaking);
+ press('Show / hide example',speaking);press('Mark speaking practiced',speaking);
+ await new Promise(r=>setTimeout(r,10));await context.flushStudioProfile();
+ assert.ok(JSON.parse(storage['deutsch-studio-profile-v1:test']).envelope.mock.events.some(e=>e.id.startsWith('speak:')&&e.mode==='self-practice'));
+ press('Close',speaking);press('Timed mock studio');
+ const mock=all(document.body).filter(e=>e.className.includes('intelligence-dialog')&&e.open).at(-1);assert.ok(mock);
+ press('20 minutes',mock);await new Promise(r=>setTimeout(r,10));assert.ok(mock.textContent.includes('Time remaining'));
+ const option=all(mock).find(e=>e.className==='mock-option');assert.ok(option);option.click();press('Next question',mock);
+ await new Promise(r=>setTimeout(r,10));assert.ok(mock.textContent.includes('Question 2 / 12'));
+ press('Close and keep timer',mock);
+ press('Timed writing');
+ const writing=all(document.body).filter(e=>e.className.includes('intelligence-dialog')&&e.open).at(-1);assert.ok(writing);
+ press('10 min',writing);await new Promise(r=>setTimeout(r,10));
+ const sprintDraft=all(writing).find(e=>e.tagName==='textarea');assert.ok(sprintDraft);sprintDraft.value='Hallo, kommst du morgen?';sprintDraft.oninput();
+ press('Finish writing',writing);await new Promise(r=>setTimeout(r,10));assert.ok(writing.textContent.includes('Self-assessment')||writing.textContent.includes('self-assessment'));
+ press('Record writing practiced',writing);await new Promise(r=>setTimeout(r,10));await context.flushStudioProfile();
+ assert.ok(JSON.parse(storage['deutsch-studio-profile-v1:test']).envelope.mock.events.some(e=>e.id.startsWith('sprint:')&&e.mode==='self-practice'));
+ press('Close',writing);
+
  console.log('PASS: grammar mastery, native workspace switching, connected study and practice navigation');
  }catch(e){console.error(e);process.exitCode=1}
 },100);
