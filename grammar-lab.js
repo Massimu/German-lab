@@ -286,6 +286,27 @@ for(const [id,level,topic,title,rule,items] of patterns){
  const checks=items.map(([, , ,gap,answer],i)=>answer?[i,gap,answer]:null).filter(Boolean);
  add(id,level,topic,title,rule,['Pattern','Beispiel','Funktion'],rows,items[0][1],'Study the examples and compare their structures.',checks);
 }
+// Writing references use worked contrasts rather than inflection grids.
+for(const [id,level,title,rule,examples] of [
+ ['spelling-umlauts','A1','Umlauts and spelling','Ä, ö and ü distinguish words. Without an umlaut keyboard, ae, oe and ue are common substitutions. In normal German spelling use the umlaut.',[
+  ['Tür','Die Tür ist offen.','Umlaut ü','Die T___r ist offen. (ü)','ü'],
+  ['Bär','Der Bär schläft.','Umlaut ä','Der B___r schläft. (ä)','ä'],
+  ['Öl','Das Öl ist warm.','Umlaut ö','Das ___l ist warm. (Ö)','Ö']]],
+ ['noun-capitals','A1','Capitalization of nouns','German nouns and nominalized words are capitalized. A word can have a different function in another context.',[
+  ['Noun','Ich lese ein Buch.','Buch is a noun','Ich lese ein ___. (book, spelling)','Buch'],
+  ['Adjective','Das Buch ist interessant.','Predicative adjective','Das Buch ist ___. (interesting, spelling)','interessant'],
+  ['Noun in context','Die Kinder spielen im Garten.','Garten is a noun','Die Kinder spielen im ___. (garden, spelling)','Garten']]],
+ ['compound-hyphens','C2','Hyphens in complex compounds','Use a hyphen in compounds with abbreviations or numbers. Longer compounds may also use a clarifying hyphen where spelling rules permit it.',[
+  ['Abbreviation','Die EU-Richtlinie gilt ab morgen.','Abbreviation + noun','Die ___ gilt ab morgen. (EU + Richtlinie)','EU-Richtlinie'],
+  ['Number','Ein 10-Minuten-Takt ist geplant.','Number group joined by hyphens','Ein ___ ist geplant. (10 + Minuten + Takt)','10-Minuten-Takt']]],
+ ['nominalized-infinitives','C2','Nominalized infinitives','An infinitive used as a noun is capitalized and normally neuter. A contraction such as beim can signal the nominal use.',[
+  ['After beim','Beim Lesen hilft ein Wörterbuch.','Beim = bei dem','Beim ___ hilft ein Wörterbuch. (lesen, nominalized)','Lesen'],
+  ['With an article','Das Schreiben fällt mir leicht.','Neuter nominalization','Das ___ fällt mir leicht. (schreiben, nominalized)','Schreiben'],
+  ['Verb contrast','Wir wollen schreiben.','Infinitive as verb','Wir wollen ___. (schreiben, verb)','schreiben']]]
+]){
+ add(id,level,'Writing',title,rule,['Pattern','Beispiel','Funktion'],examples.map(x=>x.slice(0,3)),examples[0][1],'Compare spelling and grammatical function in context.',
+  examples.map((x,i)=>[i,x[3],x[4]]));
+}
 const byId=new Map(charts.map(c=>[c.id,c]));
 function question(id){
  const m=/^lab:([\p{L}\p{N}_-]+):(\d+):(\d+)$/u.exec(id);if(!m)return null;

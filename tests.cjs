@@ -832,3 +832,35 @@ test('workspace picker is native and loaded with the app',()=>{
  assert.match(app,/el\('select','','workspace-switcher-select'\)/);
  assert.match(html,/<script src="\.\/studio-connections\.js\?asset=[a-f0-9]+"/);
 });
+test('grammar mastery covers every topic with three resolvable checks and a reference',()=>{
+ const S=require('./grammar-syllabus.js'),L=require('./grammar-lab.js'),C=require('./grammar-contexts.js'),M=require('./grammar-mastery.js');
+ assert.equal(C.contexts.size,S.items.length);
+ for(const x of S.items){
+  assert.ok(L.byId.has(x.chartRef),x.id);
+  assert.ok(C.contexts.get(x.id).prompt.includes('___'),x.id);
+  for(const v of M.variants){const q=M.question(x.id,v);assert.deepEqual(M.resolve(q.id),q);assert.ok(M.correct(q,q.answer));}
+ }
+});
+test('grammar retention needs all variants repeated after a day and resets on errors',()=>{
+ const M=require('./grammar-mastery.js'),id='a1-gender',start=1000;
+ let events=M.variants.map(v=>({skill:'Grammatik',id:M.question(id,v).id,ok:true,at:start,mode:'quiz'}));
+ assert.equal(M.status(id,M.evidence(events,start),start).kind,'ready');
+ events.push(...events.map(e=>({...e,at:start+M.DAY})));
+ assert.equal(M.status(id,M.evidence(events,start+M.DAY),start+M.DAY).kind,'retained');
+ events.push({...events[0],ok:false,at:start+M.DAY+1});
+ assert.equal(M.status(id,M.evidence(events,start+M.DAY+1),start+M.DAY+1).kind,'review');
+ assert.equal(M.evidence([{...events[0],mode:'review'},{...events[0],at:start+M.DAY}],start).size,0);
+});
+test('grammar plan selects distinct level topics and respects exact spelling',()=>{
+ const M=require('./grammar-mastery.js'),plan=M.plan('C2',[],12,1000);
+ assert.equal(plan.length,12);assert.equal(new Set(plan.map(q=>q.topic)).size,12);assert.ok(plan.every(q=>q.level==='C2'));
+ const q=M.question('a1-capital','context');assert.ok(M.correct(q,'Zeitung'));assert.equal(M.correct(q,'zeitung'),false);
+ assert.deepEqual(M.plan('unknown',[],12),[]);
+});
+test('spaced grammar retests become available only after 24 hours',()=>{
+ const M=require('./grammar-mastery.js'),q=M.question('a1-gender','context'),e={skill:'Grammatik',id:q.id,ok:true,at:1000,mode:'quiz'};
+ assert.equal(M.retests('A1',[e],12,1000+M.DAY-1).length,0);
+ assert.equal(M.retests('A1',[e],12,1000+M.DAY)[0].id,q.id);
+ assert.equal(M.retests('A2',[e],12,1000+M.DAY).length,0);
+ assert.equal(M.retests('A1',[e,{...e,at:1000+M.DAY}],12,1000+M.DAY).length,0);
+});

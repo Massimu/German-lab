@@ -130,13 +130,13 @@ modal|Meaning|Counterfactual modal nuance|Hätte plus infinitive and modal infin
 genitive-chains|Cases|Genitive chains|Long genitive chains can obscure relationships. Recast one relation with a preposition or clause and preserve the meaning.|Die Bewertung der Qualität der Daten ist abgeschlossen.|Die Bewertung der Qualität ___ Daten ist abgeschlossen. (plural genitive)|der|nominal-style
 scopeverb|Word order|Fronting and scope|Fronting a phrase changes the information structure. Keep agreement with the actual subject even when an object comes first.|Den Bericht haben die Kolleginnen geprüft.|Den Bericht ___ die Kolleginnen geprüft. (haben, plural)|haben|focus
 infgroup|Writing|Punctuation of infinitive groups|A comma is required with certain introduced infinitive groups and when a group depends on a noun or is announced by a correlate.|Der Wunsch, früher zu gehen, blieb unerfüllt.|Der Wunsch, früher ___ gehen, blieb unerfüllt. (marker)|zu|embedded-questions
-hyphen|Writing|Hyphens in complex compounds|Hyphens can clarify compounds containing abbreviations or numbers. Follow current spelling rules for obligatory hyphens.|Die EU-Richtlinie gilt ab morgen.|Die ___ gilt ab morgen. (EU + Richtlinie)|EU-Richtlinie|
-capital|Writing|Nominalized infinitives|An infinitive used as a noun is capitalized. Articles and prepositions can help identify the nominal use.|Beim Lesen hilft ein Wörterbuch.|Beim ___ hilft ein Wörterbuch. (lesen, nominalized)|Lesen|
+hyphen|Writing|Hyphens in complex compounds|Hyphens can clarify compounds containing abbreviations or numbers. Follow current spelling rules for obligatory hyphens.|Die EU-Richtlinie gilt ab morgen.|Die ___ gilt ab morgen. (EU + Richtlinie)|EU-Richtlinie|compound-hyphens
+capital|Writing|Nominalized infinitives|An infinitive used as a noun is capitalized. Articles and prepositions can help identify the nominal use.|Beim Lesen hilft ein Wörterbuch.|Beim ___ hilft ein Wörterbuch. (lesen, nominalized)|Lesen|nominalized-infinitives
 `;
 const supplements=`
 @A1
-alphabet|Writing|German spelling and umlauts|Umlauts are distinct letters. In contexts without umlaut keys, ae, oe and ue can be used as substitutes.|Die Tür ist offen.|Die ___ ist offen. (Tür, singular)|Tür|
-capital|Writing|Capitalization of nouns|German nouns begin with a capital letter. Capitalize the noun even in the middle of a sentence.|Ich lese ein Buch.|Ich lese ein ___. (book)|Buch|
+alphabet|Writing|German spelling and umlauts|Umlauts are distinct letters. In contexts without umlaut keys, ae, oe and ue can be used as substitutes.|Die Tür ist offen.|Die ___ ist offen. (Tür, singular)|Tür|spelling-umlauts
+capital|Writing|Capitalization of nouns|German nouns begin with a capital letter. Capitalize the noun even in the middle of a sentence.|Ich lese ein Buch.|Ich lese ein ___. (book)|Buch|noun-capitals
 address|Pronouns|Formal Sie and informal du|Formal Sie takes plural verb agreement. The polite pronoun and its possessive are capitalized.|Wie heißen Sie?|Wie ___ Sie? (heißen)|heißen|personal
 sentence|Word order|Sentence elements|A subject can follow the finite verb when another element starts a main clause.|Im Garten spielt das Kind.|Im Garten ___ das Kind. (spielen)|spielt|v2
 @A2

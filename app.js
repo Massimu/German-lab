@@ -1132,6 +1132,7 @@ function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '
 function resolveQuestion(skill,id){
  const diagnostic=StudioAssessment.question(skill,id);if(diagnostic)return diagnostic;
  const mission=StudioMissions.resolve(skill,id);if(mission)return mission;
+ const mastery=skill==='Grammatik'?StudioGrammarMastery.resolve(id):null;if(mastery)return mastery;
  const syllabus=skill==='Grammatik'?StudioSyllabus.fromQuestion(id):null;if(syllabus)return syllabus;
  const teaching=skill==='Grammatik'?StudioTeaching.find(id):null;if(teaching)return teaching;
  const lab=skill==='Grammatik'?StudioGrammarLab.question(id):null;if(lab)return lab;
@@ -1724,6 +1725,8 @@ function teachingStudio(){
  add(stage,pane,footer);
  add(body,row(btn('← Teaching library',()=>{teachId=null;teachStep=0;teachCheck=0;render();persistRoute()},'subtle-button')),
   header,rail,stage,
+  lesson.syllabus?row(btn('Three-format grammar check',()=>quiz(StudioGrammarMastery.variants.map(v=>StudioGrammarMastery.question(lesson.syllabus.id,v)),{title:lesson.syllabus.title,onDone:()=>openSyllabus(lesson.syllabus.id)}),'subtle-button'),
+   btn('Grammar mastery workspace',()=>openGrammarMastery(lesson.syllabus.level),'subtle-button')):null,
   teachId?.startsWith('map-')?missionLinks(teachId.slice(4)):null);
 }
 function missionLinks(ref){
@@ -1822,6 +1825,46 @@ function teachingLibrary(){
  draw();
 }
 
+// The mastery workspace uses only assessed grammar responses. Flashcard
+// ratings and self-reported writing remain separate from this evidence.
+function openGrammarMastery(initial=state.level){
+ const M=StudioGrammarMastery,d=el('dialog','','grammar-dialog mastery-dialog'),content=el('div','','mastery-content');
+ const level=el('select'),filter=el('select'),status=note(''),list=el('div','','mastery-list');
+ level.setAttribute('aria-label','Mastery level');filter.setAttribute('aria-label','Mastery status');
+ for(const l of M.levels){const o=el('option',l);o.value=l;level.append(o)}level.value=M.levels.includes(initial)?initial:state.level;
+ for(const [id,title] of [['all','All topics'],['new','Not started'],['learning','In progress'],['review','Needs review'],['ready','Checks correct'],['retained','Repeated on separate days']]){
+  const o=el('option',title);o.value=id;filter.append(o)
+ }filter.value='all';
+ function start(qs,title){if(!qs.length)return;d.close();quiz(qs,{title,onDone:()=>{render();openGrammarMastery(level.value)}})}
+ const startPlan=btn('Start 12-topic session',()=>start(M.plan(level.value,state.events,12),level.value+' · Grammar mastery'),'primary');
+ const retest=btn('Retest due checks',()=>start(M.retests(level.value,state.events),level.value+' · Spaced grammar retest'),'subtle-button');
+ function draw(){
+  const rows=M.overview(level.value,state.events),ready=rows.filter(x=>['ready','retained'].includes(x.kind)).length,retained=rows.filter(x=>x.kind==='retained').length;
+  const due=M.retests(level.value,state.events,25);
+  status.textContent=ready+' / '+rows.length+' topics with all checks correct · '+retained+' repeated on separate days · '+due.length+' retests due';
+  retest.disabled=!due.length;
+  list.replaceChildren();
+  for(const r of rows.filter(x=>filter.value==='all'||x.kind===filter.value)){
+   const labels={new:'Not started',learning:'In progress',review:'Needs review',ready:'Checks correct',retained:'Repeated on separate days'};
+   const tile=add(el('article','','mastery-topic'),el('span',r.topic.domain+' · '+labels[r.kind],'section-label'),el('strong',r.topic.title),
+    progressBar(100*r.correct/3,r.topic.title+' checks correct'),el('small',r.correct+'/3 correct · '+r.retained+'/3 repeated after 24 hours'),
+    row(btn('Practice topic',()=>start(M.variants.map(v=>M.question(r.topic.id,v)),r.topic.title),'subtle-button'),
+     r.topic.chartRef?btn('View reference',()=>openLabChart(r.topic.chartRef),'subtle-button'):null));
+   list.append(tile);
+  }
+  if(!list.children.length)list.append(note('No topics match this status.'));
+ }
+ level.onchange=filter.onchange=draw;
+ add(content,row(el('h2','Grammar mastery'),btn('Close',()=>d.close())),note('Practise form, sentence reconstruction and a fresh context. Repeat each check at least 24 hours later to record retention. This is a practice indicator.'),
+  row(level,filter),status,row(startPlan,retest),list);
+ d.append(content);d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
+}
+function grammarMasteryCard(){
+ const rows=StudioGrammarMastery.overview(state.level,state.events),ready=rows.filter(x=>['ready','retained'].includes(x.kind)).length;
+ return add(el('section','','mastery-banner'),el('span','GRAMMAR MASTERY','section-label'),
+  el('h2','Check and retain each pattern'),note(state.level+' · '+ready+' / '+rows.length+' topics with all three checks correct'),
+  row(btn('Open mastery workspace',()=>openGrammarMastery(),'primary'),btn('Study grammar syllabus',()=>{teachId=null;teachLibraryMode='map';teachFilter=state.level;go('Teaching studio')},'subtle-button')));
+}
 function grammar(){
  const evidence=labEvidence(),hero=el('section','','lab-hero'),heading=el('div','','lab-hero-copy');
  add(heading,el('span','GRAMMAR LAB','section-label'),el('h1','See how German fits together'),
@@ -1859,7 +1902,7 @@ function grammar(){
   if(!reference.open||loaded)return;loaded=true;
   GrammarStudio.render({body:refBody,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck,aiButton,topicDetail,openUnit,interactiveTable,grammarVisual,sentenceText,atlasLinks:ref=>atlasLinks(atlasGraph.linkedCompetencies(ref),'Connected learning competencies')});
  };
- add(body,hero,row(btn('Open teaching studio',()=>go('Teaching studio'),'primary')),filters,count,grid,networkStrip('Connect grammar to practice','Follow a rule into course examples and vocabulary.',[btn('Course pathway',()=>go('Course'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),btn('Skill studio',()=>go('Skill studio'),'network-shortcut')]),row(btn('Visual grammar',visualGrammarLibrary),btn('Saved grammar',savedGrammar)),reference);draw();
+ add(body,hero,grammarMasteryCard(),row(btn('Open teaching studio',()=>go('Teaching studio'),'primary')),filters,count,grid,networkStrip('Connect grammar to practice','Follow a rule into course examples and vocabulary.',[btn('Course pathway',()=>go('Course'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),btn('Skill studio',()=>go('Skill studio'),'network-shortcut')]),row(btn('Visual grammar',visualGrammarLibrary),btn('Saved grammar',savedGrammar)),reference);draw();
 }
 // The learning atlas is derived from existing encrypted answer history.
 function openAtlasResource(node){
@@ -2110,7 +2153,7 @@ function quiz(qs,options={}){
   const reveal=btn('Show answer',()=>submit(true),'subtle-button');
   async function submit(revealed){
    if(checked||(!revealed&&!value.trim()))return;
-   checked=true;const isAtlas=!!StudioAtlas.find(q.id),ok=!revealed&&(isAtlas?StudioAtlas.correct(q,value):answers.some(a=>norm(a)===norm(value)));
+   checked=true;const isAtlas=!!StudioAtlas.find(q.id),isMastery=!!StudioGrammarMastery.resolve(q.id),ok=!revealed&&(isMastery?StudioGrammarMastery.correct(q,value):isAtlas?StudioAtlas.correct(q,value):answers.some(a=>norm(a)===norm(value)));
    if(ok)score++;else missed.push(q);
    check.disabled=true;reveal.disabled=true;
    const saved=await event(q.skill,q.id,ok,q.hint||answers[0]);
