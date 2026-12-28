@@ -761,3 +761,33 @@ test('mission route validates stage and identifiers',()=>{
  const S=require('./session.js');assert.equal(S.sanitize({page:'Mission studio',missionId:'shopping',missionStage:'write'}).missionId,'shopping');
  const bad=S.sanitize({page:'Mission studio',missionId:'../bad',missionStage:'invalid'});assert.equal(bad.missionId,null);assert.equal(bad.missionStage,null);
 });
+
+test('diagnostic bank covers six skills at every level with valid curriculum links',()=>{
+ const A=require('./assessment.js'),S=require('./grammar-syllabus.js'),ids=new Set();
+ for(const l of data.levels){
+  const run=A.create(l,()=>0.4);assert.ok(A.validRun(run));assert.equal(run.ids.length,12);
+  for(const skill of A.skills)assert.equal(A.items.filter(q=>q.level===l&&q.skill===skill).length,2);
+ }
+ for(const q of A.items){
+  assert.ok(!ids.has(q.id));ids.add(q.id);assert.ok(S.find(q.ref),q.ref);
+  assert.equal(new Set(q.choices).size,3);assert.ok(q.choices.includes(q.answer)&&q.hint);
+  assert.equal(A.question(q.skill,q.id).id,q.id);assert.equal(A.question('wrong',q.id),null);
+  if(['Lesen','Hören','Dialog'].includes(q.skill))assert.ok(q.stimulus);
+ }
+});
+test('diagnostic reports validate checkpoints and count distinct evidence',()=>{
+ const A=require('./assessment.js'),r=A.create('B2',()=>0.5);
+ r.answers=r.ids.map(id=>A.find(id).answer);r.finished=true;
+ assert.ok(A.validRun(r));assert.equal(Object.values(A.report(r)).reduce((n,s)=>n+s.correct,0),12);
+ const bad={...r,ids:r.ids.map(()=>r.ids[0])};assert.equal(A.validRun(bad),false);
+ const q=A.find(r.ids[0]),events=[{...q,mode:'diagnostic',ok:false,at:1},{...q,mode:'diagnostic',ok:true,at:2}];
+ const e=A.evidence(events,'B2').find(s=>s.skill===q.skill);assert.equal(e.attempted,1);assert.equal(e.correct,1);
+});
+test('follow-up planning prioritizes unresolved errors without duplicate tasks',()=>{
+ const A=require('./assessment.js'),q=A.items.find(q=>q.level==='A1'),events=[{...q,mode:'diagnostic',ok:false,at:10}];
+ const plan=A.plan(events,'A1',8,20);assert.equal(plan[0].q.id,q.id);assert.equal(plan[0].reason,'Previous error');
+ assert.equal(new Set(plan.map(x=>x.q.id)).size,8);
+ events.push({...q,mode:'quiz',ok:true,at:15});
+ assert.notEqual(A.plan(events,'A1',8,20)[0].reason,'Previous error');
+ assert.deepEqual(A.plan(events,'unknown'),[]);
+});

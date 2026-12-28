@@ -2,7 +2,7 @@
    here. Learner drafts are stored in the separate encrypted workspace. */
 (function(root){
 'use strict';
-const pages=['Start','Course','Wörter','Training','More','Grammatik','Wissen','Workbook','Fehler','Fortschritt','KI Tutor','Quellen','Reader','Review','Coach','Skill studio','Teaching studio','Mission studio'];
+const pages=['Start','Course','Wörter','Training','More','Grammatik','Wissen','Workbook','Fehler','Fortschritt','KI Tutor','Quellen','Reader','Review','Coach','Skill studio','Teaching studio','Mission studio','Assessment studio'];
 const routeKey=id=>'deutsch-studio-route:'+id,workspaceKey=id=>'deutsch-studio-workspace:'+id;
 function cleanRef(q){return q&&typeof q.id==='string'&&q.id.length<500&&typeof q.skill==='string'&&q.skill.length<40?{id:q.id,skill:q.skill}:null}
 function sanitize(raw){

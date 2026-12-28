@@ -231,7 +231,7 @@ function render(){
  primaryPages.forEach(([p,label,icon])=>navButton(p,label,icon));
  nav.append(el('div','','nav-divider'));nav.append(el('span','LIBRARY & PROGRESS','nav-group-label'));
  for(const [p,label,icon] of [['Review','Review','↻'],['Grammatik','Grammar','§'],['Wissen','Knowledge','◇'],['Teaching studio','Teaching studio','▤'],['KI Tutor','AI tutor','✦'],['Fortschritt','Progress','▥']])navButton(p,label,icon,true);
- body.dataset.view=page;body.replaceChildren();const contextNav=workspaceNavigation();if(contextNav)body.append(contextNav);updateAIIndicator();let views={'Start':home,'Skill studio':skillStudio,'Course':course,'More':morePage,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Teaching studio':teachingStudio,'Mission studio':missionStudio,'Training':practice,'Coach':coach,'Reader':readerView,'Review':reviewCenter,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();persistRoute();
+ body.dataset.view=page;body.replaceChildren();const contextNav=workspaceNavigation();if(contextNav)body.append(contextNav);updateAIIndicator();let views={'Start':home,'Skill studio':skillStudio,'Course':course,'More':morePage,'Wörter':vocab,'Grammatik':grammar,'Wissen':knowledge,'Teaching studio':teachingStudio,'Mission studio':missionStudio,'Assessment studio':assessmentStudio,'Training':practice,'Coach':coach,'Reader':readerView,'Review':reviewCenter,'Workbook':workbook,'KI Tutor':tutor,'Fehler':mistakes,'Fortschritt':progress,'Quellen':sources};views[page]();persistRoute();
 }
 function sectionHeading(title,subtitle){return add(el('div','','section-heading'),el('h1',title),subtitle?note(subtitle):null)}
 function levelRail(){let rail=el('div','','level-rail');rail.setAttribute('aria-label','Choose study level');for(const l of DATA.levels){let b=btn(l,()=>{state.level=l;selectedUnit=null;save();render()},(l===state.level?'selected':'')+levelClass(l));b.setAttribute('aria-pressed',String(l===state.level));rail.append(b)}return rail}
@@ -668,7 +668,7 @@ function home(){
   add(el('div','','workspace-section-head'),add(el('div'),el('span','SKILLS','section-label'),el('h2','Explore your skills')),
    btn('Skill studio',()=>go('Skill studio'),'text-action')),
   add(el('div','','skill-grid'),...focus.slice(0,4).map(s=>skillTile(s))));
- add(body,mast,add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),directorCard(),
+ add(body,mast,add(el('div','','workspace-feature-grid'),hero,activity),missionHome(),assessmentHome(),directorCard(),
   add(el('div','','teaching-entry'),actionTile('Teaching studio','Guided explanations, worked examples and practice','§',()=>go('Teaching studio'),'tone-mint')),next,skillGrid,
   add(el('div','','workspace-bottom'),btn('Grammar lab',()=>go('Grammatik'),'workspace-shortcut'),
    btn('Word explorer',()=>go('Wörter'),'workspace-shortcut'),btn('Learning map',()=>go('Wissen'),'workspace-shortcut')),
@@ -1020,6 +1020,7 @@ function wordCard(w){return {skill:'Wort',id:w.id,front:wordName(w),back:w.en,ex
 function readQuestion(r){return {skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}}
 function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '+q.prompt+'\nGoal: '+q.goal:q.kind==='order'?'Build the German sentence:\n'+q.prompt:q.kind==='passage'&&q.mode==='read'?q.passage+'\n\n'+q.prompt:q.prompt,back:Array.isArray(q.answer)?q.answer[0]:q.answer,extra:q.hint,color:cardColor(q)}}
 function resolveQuestion(skill,id){
+ const diagnostic=StudioAssessment.question(skill,id);if(diagnostic)return diagnostic;
  const mission=StudioMissions.resolve(skill,id);if(mission)return mission;
  const syllabus=skill==='Grammatik'?StudioSyllabus.fromQuestion(id):null;if(syllabus)return syllabus;
  const teaching=skill==='Grammatik'?StudioTeaching.find(id):null;if(teaching)return teaching;
@@ -1166,6 +1167,147 @@ function openLabChart(id){
   layerTabs([['table','Table',tablePane],['explain','Explanation',explain],['practice','Practice',practice],['related','Connections',related]],'table'));
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
 }
+// Diagnostic screening uses a device-local encrypted checkpoint. Completed
+// results enter the normal encrypted progress history with idempotent event IDs.
+const assessmentLabels={Wort:'Vocabulary',Grammatik:'Grammar',Lesen:'Reading',Hören:'Listening',Dialog:'Conversation',Schreiben:'Writing · editing'};
+function assessmentRun(){
+ const r=workspace.assessment;
+ return StudioAssessment.validRun(r)&&typeof r.runId==='string'&&Number.isFinite(r.startedAt)&&(!r.finished||Number.isFinite(r.finishedAt))?r:null;
+}
+function startAssessment(level=state.level){
+ const old=assessmentRun();
+ if(old&&!old.finished&&!confirm('Replace the unfinished assessment on this device?'))return;
+ const r=StudioAssessment.create(level);if(!r)return;
+ workspace.assessment={...r,runId:crypto.randomUUID(),startedAt:Date.now()};
+ queueWorkspace().then(()=>{if(workspaceError)alert('The assessment checkpoint could not be saved on this device.')});
+ go('Assessment studio');
+}
+function assessmentEventId(run,q){return 'assessment-run:'+run.runId+':'+q.id}
+function commitAssessment(run){
+ if(!run?.finished||!StudioAssessment.validRun(run))return Promise.resolve(false);
+ const existing=new Set(state.events.map(e=>e.eventId)),end=run.finishedAt||run.startedAt;
+ let changed=false;
+ run.ids.forEach((id,i)=>{
+  const q=StudioAssessment.find(id),eventId=assessmentEventId(run,q);
+  if(existing.has(eventId))return;
+  const ok=run.answers[i]===q.answer,at=Math.max(0,end-run.ids.length+i);
+  state.events.push({eventId,skill:q.skill,id:q.id,ok,mode:'diagnostic',at});
+  const k=q.skill+'|'+q.id;
+  if(ok)delete state.mistakes[k];else state.mistakes[k]={skill:q.skill,id:q.id,expected:q.hint,at};
+  changed=true;
+ });
+ if(state.events.length>20000)state.events=state.events.slice(-20000);
+ return changed?save():Promise.resolve(true);
+}
+function assessmentHome(){
+ const r=assessmentRun(),e=StudioAssessment.evidence(state.events,state.level);
+ const covered=e.filter(s=>s.attempted>0).length;
+ return add(el('section','','assessment-hero'),
+  add(el('div'),el('span','SKILL ASSESSMENT','mission-kicker'),el('h2','Check your learning profile'),
+   note(state.level+' · '+covered+' / '+e.length+' skills sampled in diagnostic practice')),
+  row(btn(r&&!r.finished?'Resume assessment':'Open assessment',()=>go('Assessment studio'),'primary')));
+}
+function assessmentPractice(report,level){
+ const missed=Object.values(report).flatMap(x=>x.missed);
+ if(!missed.length)return [];
+ const qs=missed.map(id=>{const q=StudioAssessment.find(id);return StudioAssessment.question(q.skill,id)});
+ // Pair missed tasks with a different example of the linked grammar rule.
+ const refs=[...new Set(missed.map(id=>StudioAssessment.find(id).ref))];
+ for(const ref of refs){
+  const q=StudioSyllabus.question(ref);
+  if(q&&!qs.some(x=>x.id===q.id))qs.push(q);
+ }
+ return qs.slice(0,20);
+}
+function assessmentStudio(){
+ const run=assessmentRun();
+ if(!run||run.finished){
+  if(run?.finished&&run.level===state.level){
+   const report=StudioAssessment.report(run),panel=add(el('section','','assessment-panel'),
+    el('span','ASSESSMENT RESULTS','mission-kicker'),el('h2',run.level+' · Practice results'),
+    note('Results reflect these short tasks. They do not certify a CEFR level.'));
+   const grid=el('div','','assessment-grid');
+   for(const skill of StudioAssessment.skills){
+    const s=report[skill];
+    grid.append(add(el('article','','assessment-skill'),el('h3',assessmentLabels[skill]),
+     el('strong',s.correct+' / '+s.total+' correct'),progressBar(100*s.correct/Math.max(1,s.total),assessmentLabels[skill]),
+     s.missed.length?note('Review '+s.missed.length+' task(s)'):note('No misses in this sample.')));
+   }
+   const practice=assessmentPractice(report,run.level);
+   add(panel,grid,row(practice.length?btn('Practice my weak points',()=>quiz(practice,{title:'Targeted assessment review',onDone:()=>go('Assessment studio')}),'primary'):null,
+    btn('Start another assessment',()=>startAssessment(run.level),'subtle-button')));
+   const review=el('details','','assessment-review');
+   review.append(el('summary','Review answers and linked grammar'));
+   run.ids.forEach((id,i)=>{
+    const q=StudioAssessment.find(id),ok=run.answers[i]===q.answer;
+    const topic=StudioSyllabus.find(q.ref);
+    review.append(add(el('article','','assessment-skill'),el('strong',assessmentLabels[q.skill]+' · '+(ok?'Correct':'Review')),
+     el('p',q.prompt,'st-output'),!ok?note('Your answer: '+run.answers[i]):null,
+     el('p',q.answer,'reference-answer'),note(q.hint),
+     topic?btn('Study '+topic.title,()=>openSyllabus(topic.id),'subtle-button'):null));
+   });
+   add(body,sectionHeading('Assessment studio','Practice-based evidence and targeted follow-up.'),levelRail(),panel,review,assessmentPlan());
+   // A reload between saving the checkpoint and saving progress is recoverable.
+   if(run.ids.some(id=>!state.events.some(e=>e.eventId===assessmentEventId(run,StudioAssessment.find(id)))))commitAssessment(run);
+  }else{
+   add(body,sectionHeading('Assessment studio','Check six skills with a balanced set of short tasks.'),
+    levelRail(),card(el('h2',state.level+' diagnostic practice'),note('12 tasks · about 10–15 minutes. Answers and explanations appear after completion.'),
+     row(run&&!run.finished?btn('Resume assessment',()=>{state.level=run.level;save();render()},'primary'):null,
+      btn('Start assessment',()=>startAssessment(),'primary'))));
+  }
+  add(body,assessmentProfile(),assessmentPlan());return;
+ }
+ const i=run.answers.length,q=StudioAssessment.find(run.ids[i]);
+ if(!q){body.append(note('This checkpoint needs to be restarted.'));return}
+ let selected='',saving=false;
+ const panel=el('section','','assessment-panel'),options=el('div','','assessment-options'),buttons=[];
+ const dots=el('div','','assessment-steps');dots.setAttribute('aria-label','Assessment progress');
+ run.ids.forEach((_,n)=>dots.append(el('span','','assessment-dot'+(n<i?' done':'')+(n===i?' current':''))));
+ const submit=btn(i===run.ids.length-1?'Finish assessment':'Next question',async()=>{
+  if(!selected||saving)return;saving=true;submit.disabled=true;
+  const next={...run,answers:[...run.answers,selected],finished:i===run.ids.length-1};
+  if(next.finished)next.finishedAt=Date.now();
+  workspace.assessment=next;await queueWorkspace();
+  if(workspaceError){workspace.assessment=run;saving=false;submit.disabled=false;status.textContent='Checkpoint could not be saved. Try again.';return}
+  if(next.finished)await commitAssessment(next);
+  if(page==='Assessment studio'){render();window.scrollTo(0,0)}
+ },'primary');submit.disabled=true;
+ const status=note('');
+ for(const c of run.choices[i]){
+  const b=btn(c,()=>{if(saving)return;selected=c;buttons.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));submit.disabled=false},'assessment-option');
+  b.setAttribute('aria-pressed','false');buttons.push(b);options.append(b);
+ }
+ add(panel,el('span',assessmentLabels[q.skill]+' · '+run.level,'mission-kicker'),
+  el('h2','Question '+(i+1)+' of '+run.ids.length),dots,
+  q.skill==='Lesen'?sentenceText(q.stimulus,'mission-passage'):null,
+  q.skill==='Hören'?row(btn('▶ Listen',()=>speakWord(q.stimulus),'subtle-button'),btn('Slower',()=>speakWord(q.stimulus,.7),'subtle-button')):null,
+  q.skill==='Dialog'?sentenceText(q.stimulus,'mission-passage'):null,
+  el('p',q.prompt,'teach-prompt'),options,status,
+  row(submit,btn('Save and exit',()=>go('Training'),'subtle-button')));
+ add(body,sectionHeading('Assessment studio','Your checkpoint stays encrypted on this device until you finish.'),panel);
+}
+function assessmentPlan(){
+ const items=StudioAssessment.plan(state.events,state.level,8),qs=items.map(x=>StudioAssessment.question(x.q.skill,x.q.id));
+ const reasons=new Map();
+ for(const x of items)reasons.set(x.reason,(reasons.get(x.reason)||0)+1);
+ return add(el('section','','assessment-panel'),el('h2','Personal follow-up practice'),
+  note('A balanced set for '+state.level+', prioritizing previous errors and unsampled tasks.'),
+  row(...[...reasons].map(([reason,n])=>el('span',reason+' · '+n,'quiet-pill'))),
+  btn('Start targeted practice',()=>quiz(qs,{title:'Personal follow-up practice',onDone:()=>go('Assessment studio')}),'primary'));
+}
+function assessmentProfile(){
+ const evidence=StudioAssessment.evidence(state.events,state.level);
+ const grid=el('div','','assessment-grid');
+ for(const s of evidence){
+  grid.append(add(el('article','','assessment-skill'),el('h3',assessmentLabels[s.skill]),
+   el('strong',s.attempted?s.correct+' / '+s.attempted+' correct':'No evidence yet'),
+   note(s.attempted+' / '+s.total+' distinct screening tasks attempted'),
+   s.attempted?progressBar(100*s.correct/s.attempted,assessmentLabels[s.skill]):null));
+ }
+ return add(el('section','','assessment-panel'),el('h2',state.level+' skill evidence'),grid,
+  note('Repeated tasks count once, using the latest diagnostic answer. Small samples are not a level estimate.'));
+}
+
 // Missions connect curated tasks to the normal assessment and review history.
 // Free writing stays in the encrypted device workspace. Only its self-check
 // completion is synced, so a rubric tick never becomes an assessed score.
@@ -1909,7 +2051,7 @@ function progress(){
  const days=Array.from({length:7},(_,i)=>{let d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('de-DE',{weekday:'short'}),count:state.events.filter(e=>new Date(e.at).toDateString()===d.toDateString()).length}});
  let max=Math.max(1,...days.map(d=>d.count));
  let chart=el('div','','st-chart');days.forEach(d=>{let bar=el('div','','chart-bar');bar.style.height=(8+92*d.count/max)+'px';chart.append(add(el('div','','chart-day'),el('strong',String(d.count)),bar,el('small',d.label)))});
- overview.append(card(el('h2','Letzte 7 Tage'),chart),smartPlan());
+ overview.append(card(el('h2','Letzte 7 Tage'),chart),assessmentProfile(),btn('Open assessment studio',()=>go('Assessment studio'),'subtle-button'),smartPlan());
  curriculum.append(card(el('h2','Course progress'),...DATA.levels.map(l=>{const units=StudioCourse.units.filter(u=>u.level===l).map(unitStats),c=units.reduce((a,b)=>a+b.correct,0),t=units.reduce((a,b)=>a+b.total,0);return add(el('div','','level-progress-row'),el('strong',l),progressBar(Math.round(c/t*100),l+' course progress'),note(c+'/'+t))})));
  review.append(reviewCalendar());
  curriculum.append(card(el('h2','Connected mission progress'),...DATA.levels.map(l=>{

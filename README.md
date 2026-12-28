@@ -1,5 +1,23 @@
 # Deutsch Studio
 
+## Assessment studio
+
+Open **Practice → Assessment** or the assessment card on Today. Each level has
+12 short original screening tasks covering vocabulary, grammar, reading,
+listening, dialogue choices and writing edits. The complete bank has 72 tasks.
+Results show item-level explanations and links to the grammar syllabus.
+
+The checkpoint is encrypted on the current device. Completed answers are
+recorded in the existing encrypted progress history and use its private GitHub
+sync. The skill view counts distinct tasks and shows missing evidence. Personal
+follow-up practice prioritizes unresolved errors and unsampled tasks, using
+the latest recorded answers across devices.
+
+These are practice screenings. Two tasks per skill cannot establish a CEFR
+level, and writing edits and dialogue choices do not measure free production,
+pronunciation or spontaneous speaking. Repeated attempts can reflect familiarity
+with the question bank. Listening requires a local German system voice.
+
 ## Connected missions
 
 Open **Today → Explore mission** or **Learn → Missions**. The library contains
