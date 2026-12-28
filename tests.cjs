@@ -734,3 +734,30 @@ test('grammar syllabus has unique topics, valid references and retrievable check
  }
  assert.equal(S.fromQuestion('syllabus:unknown'),null);
 });
+
+test('connected missions resolve every stage and grammar link across all levels',()=>{
+ const M=require('./missions.js'),S=require('./grammar-syllabus.js'),ids=new Set();
+ for(const level of data.levels)assert.equal(M.items.filter(m=>m.level===level).length,3);
+ for(const m of M.items){
+  assert.ok(!ids.has(m.id));ids.add(m.id);
+  for(const ref of m.refs)assert.ok(S.find(ref),ref);
+  assert.ok(m.write.task&&m.write.model&&m.write.criteria.length>=2);
+  for(const stage of M.stages.filter(s=>s!=='write')){
+   const q=M.question(m.id,stage);assert.ok(q&&q.choices.includes(q.answer)&&q.hint);
+   assert.equal(new Set(q.choices).size,3);
+   assert.deepEqual(M.resolve(q.skill,q.id),q);assert.equal(M.resolve('wrong',q.id),null);
+  }
+ }
+ assert.equal(M.question('missing','read'),null);
+});
+test('mission completion uses assessed successes and distinguishes self-practice',()=>{
+ const M=require('./missions.js'),m=M.items[0],q=M.question(m.id,'read');
+ const events=[{...q,ok:false},{...q,ok:true},{id:'mission:'+m.id+':write',skill:'Schreiben',ok:true,mode:'self-practice'}];
+ const p=M.progress(m.id,events);assert.equal(p.count,2);assert.equal(p.next,'listen');
+ assert.equal(M.progress(m.id,[{...q,skill:'Hören',ok:true}]).count,0);
+ assert.equal(M.recommend(m.level,events).id,m.id);
+});
+test('mission route validates stage and identifiers',()=>{
+ const S=require('./session.js');assert.equal(S.sanitize({page:'Mission studio',missionId:'shopping',missionStage:'write'}).missionId,'shopping');
+ const bad=S.sanitize({page:'Mission studio',missionId:'../bad',missionStage:'invalid'});assert.equal(bad.missionId,null);assert.equal(bad.missionStage,null);
+});

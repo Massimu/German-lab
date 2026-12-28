@@ -1,5 +1,31 @@
 # Deutsch Studio
 
+## Connected missions
+
+Open **Today → Explore mission** or **Learn → Missions**. The library contains
+18 original situations, three per A1–C2 level. Each combines reading, listening,
+two conversational choices and a writing transfer task. Passages support word
+inspection, and linked grammar topics lead to the teaching studio. Grammar
+lessons and global search also link back to relevant missions.
+
+Objective checks use stable IDs in the existing encrypted assessment history.
+Incorrect answers enter the mistake notebook and can be reviewed as flashcards.
+The Today recommendation favors unfinished missions and related grammar mistakes.
+Writing uses an explicit self-check and records practice only. Drafts remain
+encrypted on the current device and are not uploaded to the private repository.
+Completion and objective results use the existing private sync mechanism.
+
+Listening uses a locally available German system voice. If the device has no
+offline German voice, install one in the operating system's speech settings.
+Dialogue uses curated response choices. Free-form speech assessment and official
+CEFR certification are outside this feature. The optional local tutor can
+review a draft with its task context when the model is available.
+
+Run `node --test tests.cjs` and `node ui-smoke.cjs` for offline checks.
+For real-browser integration, serve the repository on localhost port 8765 and
+run `node mission-browser.cjs` with Playwright and its Chromium installed.
+Set `CHROMIUM_PATH` to use an existing Chromium executable.
+
 ## Connected learning network
 
 Words, course units, grammar rules and passages can be explored in a
