@@ -414,10 +414,62 @@ function networkStrip(title,description,items){
  return add(el('section','','network-strip'),add(el('div','','network-strip-head'),el('span','LEARNING NETWORK','section-label'),el('h2',title),note(description)),
   add(el('div','','network-strip-items'),...items));
 }
+// Course planning uses the same assessed answers and review dates as practice.
+let courseFilter='all';
+function pathway(u){return StudioPathway.build(u,GrammarStudio.chapters,StudioCoach.forUnit(u.id),state)}
+const pathwayLabels={new:'Not started',active:'In progress',review:'Review due',practiced:'Practiced'};
+function pathwayAction(u,plan){
+ const r=plan.recommendation;
+ if(r.id==='transfer')return transferPractice(u);
+ if(r.id==='repair')return quiz(r.questions.slice(0,6),{title:u.title+' · Retry missed activities',onDone:()=>openUnit(u)});
+ if(r.id==='review')return reviewDeck(r.questions.map(cardFromQuestion),u.title,{ordered:true,onDone:()=>openUnit(u)});
+ return quiz(r.questions.slice(0,6),{title:u.title+' · '+r.label,onDone:()=>openUnit(u)});
+}
+function pathwayPanel(u){
+ const plan=pathway(u),p=el('section','','path-planner');
+ add(p,el('span','PERSONAL PATHWAY','section-label'),el('h2','Your next steps'),
+  note(plan.counts.correct+' / '+plan.counts.total+' assessed activities correct · '+plan.counts.review+' to review'),
+  btn(plan.recommendation.label,()=>pathwayAction(u,plan),'primary'));
+ const stages=el('div','','path-stage-grid');
+ for(const stage of plan.stages){
+  const tile=add(el('div','','path-stage'),el('strong',stage.label),note(stage.correct+' / '+stage.total+' correct · '+stage.attempted+' attempted'),
+   progressBar(100*stage.correct/Math.max(1,stage.total),stage.label));
+  if(stage.total)tile.append(btn('Practice',()=>quiz(stage.questions.slice(0,6),{title:u.title+' · '+stage.label,onDone:()=>openUnit(u)}),'subtle-button'));
+  stages.append(tile);
+ }
+ stages.append(add(el('div','','path-stage'),el('strong','Use it yourself'),note(plan.practiced?'Self-practice recorded':'Write your own response'),btn('Open writing task',()=>transferPractice(u),'subtle-button')));
+ p.append(stages);return p;
+}
+function transferPractice(u){
+ const plan=pathway(u),task=plan.transfer;if(!task)return;
+ const id=plan.transferId,stored=loadDraft(id),d=el('dialog','','grammar-dialog transfer-dialog');
+ const area=el('textarea');area.value=stored.text||'';area.maxLength=5000;area.rows=5;area.lang='de';area.placeholder='Write your own German response';area.setAttribute('aria-label','German response');
+ const status=note('Your draft is encrypted on this device. Completion syncs with your profile.');
+ const checks=[!!stored.checks?.[0],!!stored.checks?.[1]],toggles=[];
+ const done=btn('Mark as practiced',async()=>{
+  if(!area.value.trim()||!checks.every(Boolean))return;
+  done.disabled=true;const ok=await event('Schreibjournal',id,true,'Self-reported course writing practice','self-practice');
+  status.textContent=ok?'Practice recorded. This is self-assessed.':'Could not save completion. Check device storage.';
+  if(!ok)update();
+ },'primary');
+ function update(){done.disabled=!area.value.trim()||!checks.every(Boolean)}
+ function persist(){saveDraft(id,area.value,checks);workspaceWrites.then(()=>updateDraftStatus(status));update()}
+ area.oninput=persist;
+ task.slice(2).forEach((label,i)=>{
+  const b=btn(label,()=>{checks[i]=!checks[i];b.setAttribute('aria-pressed',String(checks[i]));persist()},'transfer-check');
+  b.setAttribute('aria-pressed',String(checks[i]));toggles.push(b);
+ });
+ const model=el('p',task[1],'st-output');model.hidden=true;
+ const show=btn('Show example',()=>{model.hidden=!model.hidden;show.textContent=model.hidden?'Show example':'Hide example'},'subtle-button');
+ add(d,row(el('span',u.level+' · WRITING TRANSFER','section-label'),btn('Close',()=>d.close())),el('h2',u.title),note(task[0]),area,
+  el('h3','Check your response'),...toggles,row(show,btn('Get feedback',()=>contextualTutor(u.title,task[0]+'\nExample: '+task[1],'Korrigieren',area.value||'Explain the task before I write.'),'ai-action')),
+  model,done,status);
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();update();
+}
 function coursePathCard(u,index){
  const s=unitStats(u),net=learningNetwork().forResource('unit:'+u.id,state.level),tile=el('article','','pathway-card');
  add(tile,add(el('div','','pathway-card-top'),el('span',String(index+1).padStart(2,'0'),'pathway-number'),el('span',u.level,'level-chip')),
-  el('h3',u.title),note(u.goal),progressBar(s.percent,u.title+' progress'),el('small',s.correct+' / '+s.total+' correct','st-note'),
+  el('h3',u.title),note(u.goal),el('span',pathwayLabels[pathway(u).status],'path-status'),progressBar(s.percent,u.title+' progress'),el('small',s.correct+' / '+s.total+' correct','st-note'),
   add(el('div','','pathway-tags'),el('span',net.words.length+' linked words'),el('span',(u.grammar||[]).length+' grammar rules')),
   row(btn(u.title,()=>openUnit(u),'primary'),btn('Connections',()=>networkExplorer('resource','unit:'+u.id),'subtle-button')));
  return tile;
@@ -427,7 +479,17 @@ function course(){
  if(u){unitDetail(u);return}
  const items=StudioCourse.units.filter(u=>u.level===state.level);
  const stats=items.map(unitStats),correct=stats.reduce((a,b)=>a+b.correct,0),total=stats.reduce((a,b)=>a+b.total,0);
- const next=StudioCourse.nextUnit(state.level,GrammarStudio.chapters,state);
+ const plans=items.map(u=>({u,plan:pathway(u)}));
+ const next=(plans.find(p=>p.plan.status==='review')||plans.find(p=>p.plan.status==='active')||plans.find(p=>p.plan.status==='new')||plans[0]).u;
+ const cards=el('div','','pathway-cards'),filters=el('div','','path-filters'),filterButtons=[];
+ function drawCards(){const visible=StudioPathway.filter(plans,courseFilter);cards.replaceChildren(...visible.map(p=>coursePathCard(p.u,items.indexOf(p.u))));
+  if(!visible.length)cards.append(note('No units match this filter. Choose All units to see the full pathway.'));
+  filterButtons.forEach(([mode,b])=>b.setAttribute('aria-pressed',String(mode===courseFilter)));
+ }
+ for(const [mode,label] of [['all','All units'],['new','Not started'],['active','In progress'],['review','Review due'],['practiced','Practiced']]){
+  const b=btn(label,()=>{courseFilter=mode;drawCards()},'path-filter');filterButtons.push([mode,b]);filters.append(b);
+ }
+ drawCards();
  const hero=add(el('section','','course-network-hero'),add(el('div'),el('span','COURSE PATHWAY','path-eyebrow'),
   el('h1',state.level+' learning journey'),note(StudioCourse.descriptions[DATA.levels.indexOf(state.level)]),
   progressBar(Math.round(100*correct/Math.max(1,total)),'Course progress'),el('small',correct+' / '+total+' exercises correct','st-note')),
@@ -435,7 +497,7 @@ function course(){
  add(body,hero,levelRail(),
   add(el('section','','workspace-section'),add(el('div','','workspace-section-head'),add(el('div'),el('span','CORE UNITS','section-label'),el('h2','Your course pathway')),
    btn('Knowledge map',()=>go('Wissen'),'text-action')),
-   add(el('div','','pathway-cards'),...items.map(coursePathCard))),
+   filters,cards),
   networkStrip('Explore connected learning','Move between rules, vocabulary and practical tasks.',[
    btn('Grammar lab',()=>go('Grammatik'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),
    btn('Skill studio',()=>go('Skill studio'),'network-shortcut'),btn('Workbook',()=>go('Workbook'),'network-shortcut')]),
@@ -570,7 +632,7 @@ function unitDetail(u){
  const choose=qs=>StudioCourse.practiceOrder(qs,state),selected=qs=>quiz(shuffle(qs),{title:u.title,onDone:returnTo});
  const pane=()=>el('div','','study-pane');
  const overview=pane(),phrases=pane(),practice=pane(),read=pane(),grammar=pane(),connections=pane();
- add(overview,add(el('section','','guided-launch'),add(el('div'),el('span','GUIDED LEARNING','section-label'),
+ add(overview,pathwayPanel(u),add(el('section','','guided-launch'),add(el('div'),el('span','GUIDED LEARNING','section-label'),
   el('h2','Learn this unit step by step'),note('Explore examples, recall the forms, apply them and review.')),
   btn('Start guided lesson',()=>guidedLesson(u),'primary')),
   card(el('h2','Your unit progress'),el('div',s.correct+' / '+s.total+' correct','unit-counter'),progressBar(s.percent,'Unit progress'),

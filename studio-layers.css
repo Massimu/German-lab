@@ -39,3 +39,16 @@
  .layer-tabbar{margin-right:0}
 }
 @media(prefers-reduced-motion:reduce){.layer-workspace *{scroll-behavior:auto!important}}
+
+/* Section labels retain their intrinsic size on wide screens. On phones the
+   section grid wraps labels within equal-width targets without clipping. */
+.workspace-navigation,.workspace-sections,.layer-tabbar{min-width:0}
+.workspace-sections{box-sizing:border-box;display:flex;flex-wrap:wrap;width:fit-content;overflow:visible}
+.workspace-section-link,.layer-tab{box-sizing:border-box;flex:0 0 auto;min-width:0;line-height:1.25}
+@media(max-width:760px){
+ .workspace-sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%;padding:5px}
+ .workspace-section-link{width:100%;min-height:44px;padding:7px 4px;white-space:normal;overflow-wrap:anywhere;text-align:center}
+ .layer-tabbar{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:7px}
+ .layer-tab{min-height:44px}
+}
+@media(max-width:340px){.workspace-sections{grid-template-columns:repeat(2,minmax(0,1fr))}}

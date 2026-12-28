@@ -1,0 +1,17 @@
+/* Course planning uses flexible cards and large, readable touch targets. */
+.path-planner{display:grid;gap:14px;padding:clamp(16px,3vw,26px);border:1px solid #c9ded4;border-radius:22px;background:linear-gradient(135deg,#f3faf6,#e2f1e9);min-width:0}
+.path-planner h2,.path-planner p{margin:0}
+.path-planner>.primary{justify-self:start}
+.path-stage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.path-stage{display:grid;align-content:start;gap:9px;padding:14px;background:#fff;border:1px solid #d5e4dc;border-radius:15px;min-width:0}
+.path-stage progress{width:100%}
+.path-stage button{justify-self:start}
+.path-filters{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.path-filter,.transfer-check{min-height:44px;border:1px solid #c7d9d0;border-radius:12px;padding:8px 13px;background:#fff;color:var(--ink);font-weight:650}
+.path-filter[aria-pressed=true],.transfer-check[aria-pressed=true]{background:var(--accent-dark);border-color:var(--accent-dark);color:#fff}
+.path-status{justify-self:start;padding:5px 10px;border-radius:20px;background:#e1eee7;color:#235644;font-size:.8rem;font-weight:700}
+.transfer-dialog{width:min(560px,calc(100% - 24px))}
+.transfer-dialog textarea{width:100%;box-sizing:border-box;resize:vertical}
+.transfer-dialog .transfer-check{text-align:left;white-space:normal}
+@media(max-width:480px){.path-stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.path-stage{padding:10px}.path-stage button{width:100%}}
+@media(max-width:340px){.path-stage-grid{grid-template-columns:1fr}}

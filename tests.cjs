@@ -791,3 +791,26 @@ test('follow-up planning prioritizes unresolved errors without duplicate tasks',
  assert.notEqual(A.plan(events,'A1',8,20)[0].reason,'Previous error');
  assert.deepEqual(A.plan(events,'unknown'),[]);
 });
+test('course pathway provides original writing tasks for every core unit',()=>{
+ const C=require('./course.js'),P=require('./course-pathway.js');
+ assert.equal(Object.keys(P.transfers).length,C.units.length);
+ for(const u of C.units){
+  assert.equal(P.transfers[u.id].length,4);
+  const p=P.build(u,require('./grammar.js').chapters||[],[],{events:[],cards:{}},100);
+  assert.equal(p.status,'new');assert.ok(p.transfer);assert.ok(p.counts.total>0);
+ }
+});
+test('course pathway distinguishes assessed evidence, due cards and self practice',()=>{
+ const C=require('./course.js'),P=require('./course-pathway.js'),u=C.units[0],q=u.questions[0],now=1000;
+ const base={events:[{...q,ok:false,mode:'quiz',at:10},{...q,ok:true,mode:'review',at:20}],cards:{}};
+ let p=P.build(u,[],[],base,now);
+ assert.equal(p.recommendation.id,'repair');assert.equal(p.counts.correct,0);
+ base.events.push({...q,ok:true,mode:'quiz',at:30});
+ base.events.push({skill:'Schreibjournal',id:'course-transfer:'+u.id,ok:true,mode:'self-practice',at:40});
+ base.cards[P.cardKey(q)]={due:900,days:1};
+ p=P.build(u,[],[],base,now);
+ assert.equal(p.recommendation.id,'review');assert.equal(p.counts.correct,1);assert.equal(p.practiced,true);
+ assert.equal(P.filter([{plan:p}],'review').length,1);
+ base.cards[P.cardKey(q)].due=1100;
+ p=P.build(u,[],[],base,now);assert.equal(p.counts.review,0);assert.equal(p.status,'active');
+});

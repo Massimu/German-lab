@@ -23,7 +23,7 @@ storage['deutsch-studio-profile-v1:test']=JSON.stringify({id:'test',name:'Test l
 let writes=0;
 const context={document,localStorage:storage,crypto:webcrypto,TextEncoder,TextDecoder,URL,console,Date,JSON,Math,Array,Map,Set,Promise,Uint8Array,Number,String,Object,RegExp,Error,encodeURIComponent,decodeURIComponent,setTimeout,clearTimeout,setInterval,clearInterval,alert:msg=>{throw Error(msg)},confirm:()=>true,navigator:{onLine:true,serviceWorker:{controller:{}},storage:{persist:async()=>true}},location:{href:'https://example.test/German-lab/'},StudioAssets:{asset:p=>p},Worker:class{postMessage(d){if(d.assets)setTimeout(()=>this.onmessage({data:{id:d.id,result:{available:true,total:d.text.includes('trup')?1:0,unknown:d.text.includes('trup')?[{word:'trup',start:7}]:[]}}}),1);if(d.kind==='init'){context.lastWorkerInit=d;setTimeout(()=>this.onmessage({data:{kind:'ready'}}),1)};if(d.kind==='ask'){context.lastWorkerRequest=d;setTimeout(()=>this.onmessage({data:{kind:'answer',jobId:d.jobId,text:'Korrektur: Es gibt zwei Zimmer.'}}),1)}}terminate(){}},scrollTo(){},addEventListener(){},StudioDevice:{recall:async()=>({id:'test',password:'abc123'})},AtlasBackup:{decrypt:async e=>e.mock||initialState,createLocalCipher:async()=>({encrypt:async value=>{writes++;return {mock:JSON.parse(JSON.stringify(value))}}}),encrypt:async value=>{writes++;return {mock:value}}},StudioSync:{create:()=>({start(){},schedule(){},close(){},configured:true})}};
 context.globalThis=context;context.window=context;context.STUDIO_DATA=JSON.parse(fs.readFileSync(path.join(__dirname,'data/studio.json'),'utf8'));vm.createContext(context);
-for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','studio-path.js','studio-network.js','studio-layers.js','grammar-syllabus.js','teaching-studio.js','missions.js','assessment.js','study-director.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
+for(const f of ['ui-en.js','review.js','lexicon.js','grammar.js','extra-grammar.js','advanced-grammar.js','knowledge.js','learning.js','dictionary.js','course.js','coach.js','course-pathway.js','reader.js','workshops.js','extension.js','session.js','tutor-engine.js','atlas-content.js','atlas.js','experience.js','spelling.js','workbook.js','grammar-lab.js','word-links.js','studio-path.js','studio-network.js','studio-layers.js','grammar-syllabus.js','teaching-studio.js','missions.js','assessment.js','study-director.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,f),'utf8'),context,{filename:f});
 const all=(n)=>[n,...n.children.flatMap(all)],root=ids['st-body'],find=(tag,txt,n=root)=>all(n).find(e=>e.tagName===tag&&e.textContent.includes(txt)&&!e.hidden);
 const press=(s,n)=>{const b=find('button',s,n);assert.ok(b,'missing button '+s);b.click();return b};
 setTimeout(async()=>{
@@ -135,6 +135,17 @@ setTimeout(async()=>{
  assert.ok(root.textContent.includes('Practice results'));assert.ok(root.textContent.includes('Review answers and linked grammar'));
  await context.flushStudioProfile();assert.equal(JSON.parse(storage['deutsch-studio-profile-v1:test']).envelope.mock.events.filter(e=>e.mode==='diagnostic').length,12);
  press('Start targeted practice');assert.ok(root.textContent.includes('Personal follow-up practice'));
-  console.log('PASS: coach, dialogue, contextual AI, sentence builder, passage, glossary, writing, review navigation');
+  press('Course',ids['st-nav']);press('All units');press('Not started');
+ assert.ok(root.textContent.includes('Your course pathway'));
+ press('All units');press('A1');press('Meet someone new');
+ assert.ok(root.textContent.includes('Your next steps'));press('Open writing task');
+ const transfer=all(document.body).filter(e=>e.className.includes('transfer-dialog')&&e.open).at(-1);assert.ok(transfer);
+ const transferText=all(transfer).find(n=>n.tagName==='textarea');transferText.value='Hallo, ich heiße Alex.';transferText.oninput();
+ press('Use a name and a place.',transfer);press('Ask a polite question.',transfer);
+ press('Show example',transfer);assert.ok(transfer.textContent.includes('Woher kommen Sie?'));
+ press('Mark as practiced',transfer);await new Promise(r=>setTimeout(r,15));assert.ok(transfer.textContent.includes('Practice recorded'));
+ press('Close',transfer);await context.flushStudioProfile();
+ assert.ok(JSON.parse(storage['deutsch-studio-profile-v1:test']).envelope.mock.events.some(e=>e.id==='course-transfer:A1-introductions'&&e.mode==='self-practice'));
+ console.log('PASS: course filters, personal pathway, writing transfer, coach, dialogue, contextual AI, sentence builder, passage, glossary, writing, review navigation');
  }catch(e){console.error(e);process.exitCode=1}
 },100);
