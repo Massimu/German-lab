@@ -432,3 +432,24 @@ Regenerate it with `node audit-grammar.cjs`. The CEFR describes communicative
 proficiency and does not specify an exhaustive German grammar list. The map
 covers core standard-language teaching topics and still needs independent
 linguistic review for completeness and regional or specialist variation.
+
+## Extended vocabulary and grammar contrasts
+
+**Words → Extended vocabulary** opens an additional practice index built from
+the bundled Apertium German–English reference and FrequencyWords ranks. Search
+both languages, filter by suggested topic, word type and frequency, or prioritize
+due and difficult cards. The index excludes spellings already in the core
+vocabulary and retains the reference dictionary's stable IDs. Reviews sync using
+the existing profile. The full reference remains available for other senses and
+unranked entries.
+
+The extension's topic tags are suggestions derived from English glosses.
+Frequency ranks do not certify CEFR levels. The original source may contain
+ambiguous translations, names or imperfect entries. Use the full reference and
+context to check meaning. Rebuild with `python3 build_enrichment.py`. This uses
+`build_dictionary.py` and the licensed files in `sources/`.
+
+**Grammar → Grammar contrast studio** adds original paired examples and short
+checks linked to existing syllabus topics across A1–C2. Contrast checks record
+practice evidence separately from the three-form mastery checks. These lessons
+extend the syllabus without claiming exhaustive CEFR certification.

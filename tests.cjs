@@ -893,3 +893,24 @@ test('daily coach prioritizes unresolved evidence and ignores self ratings',()=>
  assert.equal(dc.ranked(pool,events)[1].id,'c');
  assert.equal(dc.ranked([...pool,...pool],events,new Set(['Grammatik|a'])).length,2);
 });
+
+test('extended vocabulary is unique, ranked, linked to stable dictionary IDs and separate from core',()=>{
+ const ext=require('./vocabulary-extension.js'),dict=require('./dictionary.js'),rows=require('./data/vocabulary-extension.json');
+ const words=ext.index(rows,dict),core=new Set(Object.values(data.vocab).flat().map(r=>r[1].toLowerCase()));
+ assert.ok(words.length>=8500);assert.equal(new Set(words.map(w=>w.id)).size,words.length);
+ assert.ok(words.every(w=>!core.has(w.de.toLowerCase())&&w.rank>0&&w.rank<=50000&&dict.validWord(w)));
+ assert.ok(words.filter(w=>w.type==='n').every(w=>['der','die','das'].includes(w.article)));
+ assert.ok(words.every(w=>w.tags.every(t=>ext.topics.includes(t))));
+ const science=ext.browse(words,{topic:'Science',limit:20});assert.ok(science.total>0);
+ assert.ok(science.items.every(w=>w.tags.includes('Science')));
+ const due=words.at(-1),ranked=ext.browse(words,{order:'review',cards:{[due.id]:{due:1}},now:2,limit:1});
+ assert.equal(ranked.items[0].id,due.id);
+});
+test('grammar contrasts link to real syllabus topics with checkable answers',()=>{
+ const c=require('./grammar-contrasts.js'),s=require('./grammar-syllabus.js'),levels=new Set();
+ for(const r of c.rows){
+  const q=c.question(r[0],s);assert.ok(q);assert.ok(q.choices.includes(q.answer));
+  assert.notEqual(q.choices[0],q.choices[1]);assert.ok(r[3][0]&&r[3][1]&&r[4][0]&&r[4][1]);levels.add(q.level);
+ }
+ assert.equal(levels.size,6);assert.equal(new Set(c.rows.map(r=>r[0])).size,c.rows.length);
+});

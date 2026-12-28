@@ -369,7 +369,7 @@ function networkExplorer(kind,id){
   if(remember)trail.push({kind:k,id:key});
   content.replaceChildren();let node,word,contexts=[],related=[],links=[],ws=[],topics=[],topicWords=[];
   if(k==='word'){
-   word=words.find(w=>w.id===key)||Object.values(state.customWords||{}).find(w=>w.id===key);if(!word)return;
+   word=words.find(w=>w.id===key)||Object.values(state.customWords||{}).find(w=>w.id===key)||vocabularyExtensionIndex.get(key);if(!word)return;
    const r=net.forWord(word,state.level);contexts=r.contexts;related=r.related;topics=r.topics;node={title:wordName(word),level:word.level,type:'word'};
   }else{
    node=net.resources.get(key);if(!node)return;
@@ -1059,8 +1059,80 @@ function vocab(){
   note('Search, filter and open a word to explore its forms and lesson connections.'),search,
   add(el('div','','vocab-filters'),levelSelect(),allLevelButton,category,theme),colorFilters,row(filter,reviewFilter,trans,btn('Artikel & Fälle',articleReference)));
  add(body,controls,vocabularyRoutes(id=>{theme.value=id;allLevels=false;allLevelButton.textContent='All levels';allLevelButton.setAttribute('aria-pressed','false');limit=60;draw();search.scrollIntoView({block:'start'})}),
-  row(btn('Full dictionary',dictionaryDialog,'primary'),btn('Personal word deck',personalDeck),btn('Level expressions',expressionLibrary)),count,list,more);draw();
+  row(btn('Full dictionary',dictionaryDialog,'primary'),btn('Extended vocabulary',vocabularyExtension),btn('Personal word deck',personalDeck),btn('Level expressions',expressionLibrary)),count,list,more);draw();
 }
+let vocabularyExtensionPromise=null,vocabularyExtensionIndex=new Map();
+function loadVocabularyExtension(){
+ if(!vocabularyExtensionPromise){
+  vocabularyExtensionPromise=Promise.resolve().then(()=>fetch(StudioAssets.asset('./data/vocabulary-extension.json')))
+   .then(r=>{if(!r.ok)throw Error('Vocabulary extension unavailable');return r.json()})
+   .then(rows=>{
+    const words=StudioVocabularyExtension.index(rows,StudioDictionary);
+    vocabularyExtensionIndex=new Map(words.map(w=>[w.id,w]));return words;
+   }).catch(e=>{vocabularyExtensionPromise=null;throw e});
+ }
+ return vocabularyExtensionPromise;
+}
+function vocabularyExtension(){
+ const d=el('dialog','','grammar-dialog dictionary-dialog'),list=el('div','','st-list'),status=note('Loading vocabulary …');
+ const query=el('input');query.type='search';query.placeholder='Search German or English';query.setAttribute('aria-label','Search extended vocabulary');
+ function select(label,entries){const s=el('select');s.setAttribute('aria-label',label);
+  for(const [v,t] of entries){const o=el('option',t);o.value=v;s.append(o)}s.value=entries[0][0];return s}
+ const topic=select('Topic',[['','All topics'],...StudioVocabularyExtension.topics.map(t=>[t,t])]);
+ const type=select('Word type',[['','All word types'],['n','Nouns'],['vblex','Verbs'],['adj','Adjectives'],['adv','Adverbs']]);
+ const band=select('Frequency',[['all','All ranks'],...StudioVocabularyExtension.bands.slice(1)]);
+ const order=select('Order',[['frequency','Source frequency'],['review','Due and difficult first']]);
+ let words=null,offset=0,result=[],total=0,timer;
+ const prev=btn('Previous',()=>{offset=Math.max(0,offset-40);draw()});
+ const next=btn('Next page',()=>{offset+=40;draw()});
+ const practice=btn('Practice matching words',()=>{
+  if(result.length){d.close();reviewDeck(result.slice(0,20).map(wordCard),'Extended vocabulary',{ordered:true})}
+ },'primary');
+ function draw(){
+  if(!words)return;
+  const found=StudioVocabularyExtension.browse(words,{query:query.value,topic:topic.value,type:type.value,band:band.value,
+   order:order.value,cards:state.cards,events:state.events,offset,limit:40});
+  result=found.items;total=found.total;list.replaceChildren();
+  status.textContent=total.toLocaleString()+' matches · '+(total?offset+1:0)+'–'+Math.min(offset+40,total);
+  prev.disabled=offset===0;next.disabled=offset+40>=total;practice.disabled=!result.length;
+  for(const w of result){
+   const open=()=>{d.close();wordDetail(w)};
+   list.append(card(row(btn(wordName(w),open,'word-open'),btn('Practice',()=>{
+    d.close();reviewDeck([wordCard(w)],'Vocabulary practice',{ordered:true});
+   },'subtle-button')),note(w.en),note(typeName(w.type)+' · Source rank '+w.rank.toLocaleString()+(w.tags.length?' · '+w.tags.join(' · '):''))));
+  }
+ }
+ const reset=()=>{offset=0;draw()};
+ query.oninput=()=>{clearTimeout(timer);timer=setTimeout(reset,160)};
+ topic.onchange=type.onchange=band.onchange=order.onchange=reset;
+ add(d,row(el('h2','Extended vocabulary'),btn('Close',()=>d.close())),
+  note('Explore additional dictionary entries by topic and source frequency. Tags are suggested from English glosses. Frequency is not a CEFR level.'),
+  query,row(topic,type,band,order),status,row(practice,prev,next),list);
+ loadVocabularyExtension().then(x=>{words=x;draw()}).catch(()=>{status.textContent='Vocabulary could not be loaded. Reopen to retry.'});
+ d.addEventListener('close',()=>{clearTimeout(timer);d.remove()},{once:true});document.body.append(d);d.showModal();
+}
+function grammarContrasts(){
+ const d=el('dialog','','grammar-dialog dictionary-dialog'),list=el('div','','st-list');
+ const level=el('select');level.setAttribute('aria-label','Contrast lesson level');
+ for(const l of [...DATA.levels,'All levels']){const o=el('option',l);o.value=l;level.append(o)}level.value=state.level;
+ function draw(){
+  list.replaceChildren();
+  for(const r of StudioGrammarContrasts.rows){
+   const topic=StudioSyllabus.find(r[0]);if(!topic||(level.value!=='All levels'&&topic.level!==level.value))continue;
+   const examples=el('div','','daily-example');examples.hidden=true;
+   for(const [de,en] of [r[3],r[4]])examples.append(add(el('div'),el('strong',de),note(en)));
+   const q=StudioGrammarContrasts.question(r[0],StudioSyllabus);
+   list.append(card(el('span',topic.level+' · '+topic.domain,'section-label'),el('h3',r[1]),note(r[2]),
+    row(btn('Show examples',()=>{examples.hidden=!examples.hidden}),btn('Open grammar topic',()=>{d.close();openSyllabus(r[0])})),examples,
+    btn('Check understanding',()=>{d.close();quiz([q],{title:r[1],onDone:grammarContrasts})},'primary')));
+  }
+ }
+ level.onchange=draw;
+ add(d,row(el('h2','Grammar contrast studio'),btn('Close',()=>d.close())),
+  note('Compare related forms in context, then check your understanding. Each lesson links to its full grammar topic.'),level,list);
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
+}
+
 let dictionaryPromise=null;
 function expressionLibrary(){
  const d=el('dialog','','grammar-dialog dictionary-dialog'),list=el('div','','st-list'),query=el('input'),level=el('select');query.type='search';query.placeholder='Search German or English expression';
@@ -1213,7 +1285,7 @@ function wordDetail(w){
  const overview=el('div','','study-pane'),forms=el('div','','study-pane'),practice=el('div','','study-pane'),connections=el('div','','study-pane');
  let content=overview;
  add(d,row(el('h2',wordName(w)),btn('Schließen',()=>d.close())));
- add(content,note(w.level+' · '+typeName(w.type)),row(reviewBadge(state.cards[w.id]),note(niceInterval(state.cards[w.id]))),w.example?sentenceText(w.example,'word-example'):null);
+ add(content,note(w.level+' · '+typeName(w.type)),w.tags?.length?note('Suggested topics: '+w.tags.join(' · ')):null,row(reviewBadge(state.cards[w.id]),note(niceInterval(state.cards[w.id]))),w.example?sentenceText(w.example,'word-example'):null);
  add(content,btn('Learn step by step',()=>{d.close();guidedWord(w)},'subtle-button'));
  let meaning=el('p','English · '+w.en,'translation');
  add(content,meaning,row(btn('Practice word',()=>{if(ensureReference(w)){d.close();flash([w])}},'primary'),
@@ -1267,7 +1339,7 @@ function wordDetail(w){
 function wordColor(w){return w.article==='der'?'gender-m':w.article==='die'?'gender-f':w.article==='das'?'gender-n':w.type==='vblex'?'verb-color':'other-color'}
 function cardColor(q){
  if(q.color)return q.color;
- if(q.skill==='Wort'){const w=studyWords().find(w=>w.id===q.id);if(w)return wordColor(w)}
+ if(q.skill==='Wort'){const w=studyWords().find(w=>w.id===q.id)||vocabularyExtensionIndex.get(q.id);if(w)return wordColor(w)}
  return ({Grammatik:'grammar-color',Wortformen:'grammar-color',Lesen:'reading-color',Hören:'listening-color',Schreiben:'writing-color',Dialog:'dialog-color',Satzbau:'grammar-color'})[q.skill]||'other-color';
 }
 function reviewKey(q){return q.skill==='Wort'?q.id:'review:'+q.skill+':'+q.id}
@@ -1277,13 +1349,14 @@ function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '
 function resolveQuestion(skill,id){
  const diagnostic=StudioAssessment.question(skill,id);if(diagnostic)return diagnostic;
  const mission=StudioMissions.resolve(skill,id);if(mission)return mission;
+ const contrast=skill==='Grammatik'&&id.startsWith('contrast:')?StudioGrammarContrasts.question(id.slice(9),StudioSyllabus):null;if(contrast)return contrast;
  const mastery=skill==='Grammatik'?StudioGrammarMastery.resolve(id):null;if(mastery)return mastery;
  const syllabus=skill==='Grammatik'?StudioSyllabus.fromQuestion(id):null;if(syllabus)return syllabus;
  const teaching=skill==='Grammatik'?StudioTeaching.find(id):null;if(teaching)return teaching;
  const lab=skill==='Grammatik'?StudioGrammarLab.question(id):null;if(lab)return lab;
  if(skill==='Grammatik'&&id.startsWith('vform:'))return StudioWordLinks.resolveVerbQuestion(id,studyWords(),LexiconStudio,StudioGrammarLab);
  const atlasQuestion=StudioAtlas.find(id);if(atlasQuestion&&atlasQuestion.skill===skill)return atlasQuestion;
- const w=studyWords().find(w=>w.id===id);
+ const w=studyWords().find(w=>w.id===id)||vocabularyExtensionIndex.get(id);
  if(w)return skill==='Hören'?{skill,id,prompt:'Listen and type the word.',audio:w.de,answer:[w.de,wordName(w)],hint:wordName(w)+' · '+w.en}:{...questionWord(w),skill};
  const extensionQuestion=StudioExtension.find(id);if(extensionQuestion)return extensionQuestion;
  const readerQuestion=StudioReader.find(id);if(readerQuestion)return readerQuestion;
@@ -1293,7 +1366,7 @@ function resolveQuestion(skill,id){
  const r=DATA.reading.find(r=>r.id===id);if(r)return readQuestion(r);
  const g=GrammarStudio.chapters.find(g=>g.id===id);if(g)return {skill:'Grammatik',id:g.id,prompt:g.gap,answer:g.answer,hint:g.rule,level:g.level};
  if(skill==='Grammatik')return GrammarStudio.tableQuestion(id);
- if(skill==='Wortformen'){let parts=id.split('|'),w=studyWords().find(x=>x.id===decodeURIComponent(parts[1]||''));if(w){let f=LexiconStudio.nounForms(w);return StudioLearning.caseExercise(w,f,parts[2],Number(parts[3]))||formQuestions(w).find(q=>q.id===id)}}
+ if(skill==='Wortformen'){let parts=id.split('|'),w=studyWords().find(x=>x.id===decodeURIComponent(parts[1]||''))||vocabularyExtensionIndex.get(decodeURIComponent(parts[1]||''));if(w){let f=LexiconStudio.nounForms(w);return StudioLearning.caseExercise(w,f,parts[2],Number(parts[3]))||formQuestions(w).find(q=>q.id===id)}}
  return null;
 }
 function formFlash(qs){
@@ -1346,7 +1419,7 @@ function reviewGroups(){
  const known=[];
  for(const [key,c] of Object.entries(state.cards)){
   if(!Number.isFinite(c.due))continue;
-  if(wordIndex.has(key)){known.push(wordCard(wordIndex.get(key)));continue}
+  if(wordIndex.has(key)||vocabularyExtensionIndex.has(key)){known.push(wordCard(wordIndex.get(key)||vocabularyExtensionIndex.get(key)));continue}
   const extra=StudioAtlas.find(key)||StudioExtension.find(key);if(extra){known.push(cardFromQuestion(extra));continue}
   const match=/^review:([^:]+):(.+)$/.exec(key);if(!match)continue;
   const q=resolveQuestion(match[1],match[2]);if(q)known.push(cardFromQuestion(q));
@@ -2047,7 +2120,7 @@ function grammar(){
   if(!reference.open||loaded)return;loaded=true;
   GrammarStudio.render({body:refBody,el,add,btn,card,note,row,state,save,event,quiz,levelSelect,go,reviewDeck,aiButton,topicDetail,openUnit,interactiveTable,grammarVisual,sentenceText,atlasLinks:ref=>atlasLinks(atlasGraph.linkedCompetencies(ref),'Connected learning competencies')});
  };
- add(body,hero,grammarMasteryCard(),row(btn('Open teaching studio',()=>go('Teaching studio'),'primary')),filters,count,grid,networkStrip('Connect grammar to practice','Follow a rule into course examples and vocabulary.',[btn('Course pathway',()=>go('Course'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),btn('Skill studio',()=>go('Skill studio'),'network-shortcut')]),row(btn('Visual grammar',visualGrammarLibrary),btn('Saved grammar',savedGrammar)),reference);draw();
+ add(body,hero,grammarMasteryCard(),row(btn('Open teaching studio',()=>go('Teaching studio'),'primary'),btn('Grammar contrast studio',grammarContrasts)),filters,count,grid,networkStrip('Connect grammar to practice','Follow a rule into course examples and vocabulary.',[btn('Course pathway',()=>go('Course'),'network-shortcut'),btn('Word explorer',()=>go('Wörter'),'network-shortcut'),btn('Skill studio',()=>go('Skill studio'),'network-shortcut')]),row(btn('Visual grammar',visualGrammarLibrary),btn('Saved grammar',savedGrammar)),reference);draw();
 }
 // The learning atlas is derived from existing encrypted answer history.
 function openAtlasResource(node){
@@ -2785,7 +2858,7 @@ async function openProfile(p,password,x){
   if(items.every(Boolean)){quiz(items,{title:q.title,resume:q,onDone:()=>{activeQuiz=false;clearSessionPosition();render();persistRoute()}})}
  }
  if(route?.review){
-  const r=route.review,items=r.items.map(q=>{const w=studyWords().find(w=>w.id===q.id);return q.skill==='Wort'&&w?wordCard(w):(()=>{const v=resolveQuestion(q.skill,q.id);return v?cardFromQuestion(v):null})()});
+  const r=route.review,items=r.items.map(q=>{const w=studyWords().find(w=>w.id===q.id)||vocabularyExtensionIndex.get(q.id);return q.skill==='Wort'&&w?wordCard(w):(()=>{const v=resolveQuestion(q.skill,q.id);return v?cardFromQuestion(v):null})()});
   if(items.every(Boolean))reviewDeck(items,r.title,{resume:r});
  }
  window.scrollTo(0,route?.scroll||0);persistRoute(route?.scroll||0);startSync();
@@ -2964,5 +3037,5 @@ async function initializeProfiles(){
  render();
 }
 $('ai-indicator').onclick=()=>go('KI Tutor');
-refreshModelCache();initializeProfiles();
+refreshModelCache();loadVocabularyExtension().catch(()=>null).then(initializeProfiles);
 })();
