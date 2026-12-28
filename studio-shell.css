@@ -217,3 +217,15 @@ button.primary:hover{background:var(--accent-dark)}
  .network-strip-items>*{flex:1 1 120px}
 }
 @media(max-width:360px){.word-grid{grid-template-columns:1fr}}
+
+/* Course cards share a clear hierarchy from phone to wide desktop. */
+.course-network-hero{position:relative;overflow:hidden;border:1px solid #28665d;box-shadow:0 8px 22px #143f3c1c}
+.course-network-hero .path-eyebrow{letter-spacing:.11em}
+.pathway-card{border-top:3px solid #83bba8;gap:12px;min-width:0}
+.pathway-card h3{line-height:1.2;overflow-wrap:anywhere}
+.pathway-card .st-row{flex-wrap:wrap}
+.pathway-card .st-row .primary{flex:1 1 150px}
+.pathway-card .st-row .subtle-button{flex:0 1 auto}
+.pathway-card .path-status{border:1px solid #c8dfd3}
+@media(min-width:761px){.pathway-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}}
+@media(max-width:480px){.pathway-card{padding:15px;gap:9px}.course-network-hero .path-primary{width:100%}}

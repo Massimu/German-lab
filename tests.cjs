@@ -814,3 +814,21 @@ test('course pathway distinguishes assessed evidence, due cards and self practic
  base.cards[P.cardKey(q)].due=1100;
  p=P.build(u,[],[],base,now);assert.equal(p.counts.review,0);assert.equal(p.status,'active');
 });
+test('curriculum connections use explicit references and exact unambiguous forms',()=>{
+ const C=require('./studio-connections.js');
+ const units=[{id:'a',level:'A1',theme:'home',grammar:[1],phrases:[['Haus Buch']]},{id:'b',level:'A2',theme:'home',grammar:[1,2],phrases:[]}];
+ const chapters=[{id:'gram:1'},{id:'gram:2'}];
+ const competencies=[{id:'c1',unitId:'a',grammar:['gram:1'],requires:[]},{id:'c2',unitId:'b',grammar:['gram:2'],requires:['c1']}];
+ const words=[{id:'haus',de:'Haus',type:'n'},{id:'buch1',de:'Buch',type:'n'},{id:'buch2',de:'Buch',type:'n'}];
+ const index=C.build({units,chapters,competencies,words});
+ const a=index.forUnit('a'),b=index.forUnit('b');
+ assert.deepEqual(a.words.map(w=>w.id),['haus']);assert.equal(a.after[0].id,'c2');assert.equal(b.before[0].id,'c1');
+ assert.equal(a.related[0].unit.id,'b');assert.deepEqual(a.related[0].shared,[1]);
+ assert.equal(index.forGrammar('gram:1').units.length,2);assert.equal(index.forGrammar('gram:2').skills[0].id,'c2');
+ assert.equal(index.forUnit('missing').grammar.length,0);
+});
+test('workspace picker is native and loaded with the app',()=>{
+ const fs=require('node:fs'),html=fs.readFileSync('index.html','utf8'),app=fs.readFileSync('app.js','utf8');
+ assert.match(app,/el\('select','','workspace-switcher-select'\)/);
+ assert.match(html,/<script src="\.\/studio-connections\.js\?asset=[a-f0-9]+"/);
+});

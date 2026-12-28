@@ -52,3 +52,22 @@
  .layer-tab{min-height:44px}
 }
 @media(max-width:340px){.workspace-sections{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The section picker is a native control. Its label and value occupy separate
+   layout boxes, so long translations and text zoom cannot collide. */
+.workspace-switcher{box-sizing:border-box;min-width:0;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.workspace-switcher-label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;align-items:center;color:var(--accent-dark);font-size:.85rem;font-weight:720;min-width:0}
+.workspace-switcher-select{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;min-height:44px;padding:8px 12px;border:1px solid #bdd6ca;border-radius:11px;background:#e8f3ed;color:var(--ink);font:inherit;font-size:1rem}
+@media(max-width:600px){.workspace-switcher-label{grid-template-columns:minmax(0,1fr);gap:5px}.workspace-switcher{padding:9px 11px}.workspace-switcher-select{font-size:1rem}}
+.connected-study{display:grid;gap:12px;padding:clamp(14px,2.4vw,24px);background:#f1f7f3;border:1px solid #ccded3;border-radius:20px;min-width:0}
+.connected-study h2,.connected-study h3,.connected-study p{margin:0}
+.connected-study-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px}
+.connected-study-group{display:grid;align-content:start;gap:7px;min-width:0;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:15px}
+.connected-study-group h3{font-size:1rem;color:var(--accent-dark);padding:3px}
+.connected-study-link{display:grid;gap:3px;text-align:left;align-content:start;min-width:0;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:10px;padding:10px;background:#f7faf8}
+.connected-study-link small{font-weight:500;color:var(--muted)}
+.connected-study-link:hover{border-color:var(--accent);background:var(--soft)}
+.connected-study>.network-shortcut{justify-self:start}
+.connected-study-group summary{cursor:pointer;color:var(--accent-dark);font-weight:720;line-height:1.35;overflow-wrap:anywhere;min-height:36px;padding:5px 2px}
+.connected-study-items{display:grid;gap:7px;min-width:0}
+@media(min-width:761px){.workspace-switcher{max-width:510px}}

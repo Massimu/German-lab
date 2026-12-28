@@ -50,8 +50,13 @@ const starters=DATA.starter.map(([id,de,en,type,article,rank,example])=>({id:'st
 const starterSpellings=new Set(starters.map(w=>w.de.toLowerCase()));
 const words=[...starters,...DATA.levels.flatMap(l=>DATA.vocab[l].map(([id,de,en,type,article,rank])=>({id,de,en,type,article,level:l}))).filter(w=>w.level!=='A1'||!starterSpellings.has(w.de.toLowerCase()))];
 const wordName=w=>(w.article?w.article+' ':'')+w.de;
-const atlasGraph=StudioAtlas.build({chapters:GrammarStudio.chapters,tables:GrammarStudio.tables,units:StudioCourse.units,modules:StudioExtension.modules,readers:StudioReader.texts,themes:StudioLearning.themes,words,
- questionGroups:[StudioCoach.items,StudioWorkbook.units.flatMap(u=>u.questions),DATA.reading]});
+// The full lexical graph is only needed when a learner opens a graph view.
+let atlasGraphCache=null;
+const atlasGraph=new Proxy({}, {get:(_,key)=>{
+ if(!atlasGraphCache)atlasGraphCache=StudioAtlas.build({chapters:GrammarStudio.chapters,tables:GrammarStudio.tables,units:StudioCourse.units,modules:StudioExtension.modules,readers:StudioReader.texts,themes:StudioLearning.themes,words,
+  questionGroups:[StudioCoach.items,StudioWorkbook.units.flatMap(u=>u.questions),DATA.reading]});
+ return atlasGraphCache[key];
+}});
 
 const studyLexicon=StudioExperience.lexicon(words,[...StudioExtension.modules,...StudioReader.texts,...StudioCourse.units.map(u=>({id:u.id,glossary:u.phrases}))],LexiconStudio);
 function localLookup(text,context=[]){
@@ -194,10 +199,15 @@ function workspaceNavigation(){
   const part=c.route?btn(c.label,()=>go(c.route),'crumb-link'):el('span',c.label,'crumb-current');
   if(!c.route)part.setAttribute('aria-current','page');trail.append(part);
  });
- const section=el('nav','','workspace-sections');section.setAttribute('aria-label',model.group+' sections');
- for(const [route,label] of model.tabs){
-  const b=btn(label,()=>go(route),'workspace-section-link');
-  if(route===model.active)b.setAttribute('aria-current','page');section.append(b);
+ // A native selector keeps every section reachable at any text size and
+ // avoids the shrinking flex buttons that previously overlapped on phones.
+ const section=el('div','','workspace-switcher');
+ if(model.tabs.length){
+  const label=el('label',model.group+' workspace','workspace-switcher-label');
+  const select=el('select','','workspace-switcher-select');select.setAttribute('aria-label',model.group+' workspace section');
+  for(const [route,title] of model.tabs){const option=el('option',title);option.value=route;select.append(option)}
+  select.value=model.active;select.onchange=()=>{if(model.tabs.some(([route])=>route===select.value)&&select.value!==model.active)go(select.value)};
+  add(label,select);section.append(label);
  }
  return add(el('div','','workspace-navigation'),trail,model.tabs.length?section:null);
 }
@@ -466,11 +476,49 @@ function transferPractice(u){
   model,done,status);
  d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();update();
 }
-function coursePathCard(u,index){
- const s=unitStats(u),net=learningNetwork().forResource('unit:'+u.id,state.level),tile=el('article','','pathway-card');
+// Explicit curriculum links are inexpensive to build and share stable IDs with
+// the grammar and competency views. The full lexical graph remains available.
+let connectionIndex=null;
+function curriculumConnections(){
+ if(!connectionIndex)connectionIndex=StudioConnections.build({units:StudioCourse.units,chapters:GrammarStudio.chapters,
+  competencies:StudioAtlas.competencies,words,levels:DATA.levels});
+ return connectionIndex;
+}
+function connectedStudyPanel(u){
+ const links=curriculumConnections().forUnit(u.id);
+ const panel=add(el('section','','connected-study'),el('span','CONNECTED STUDY','section-label'),
+  el('h2','Explore this unit'),note('Follow the grammar, words and skills used in this lesson.'));
+ const grid=el('div','','connected-study-grid');
+ function group(title,items,expanded=false){if(!items.length)return;
+  const section=el('details','','connected-study-group');section.open=expanded;
+  grid.append(add(section,el('summary',title+' · '+items.length),add(el('div','','connected-study-items'),...items)));
+ }
+ const link=(title,detail,fn)=>add(btn('',fn,'connected-study-link'),el('strong',title),el('small',detail));
+ group('Grammar patterns',links.grammar.slice(0,4).map(g=>link(g.title,g.level+' · Rule',()=>openAtlasResource({...g,type:'grammar'}))),true);
+ group('Words in the examples',links.words.slice(0,6).map(w=>link(wordName(w),w.en,()=>wordDetail(w))));
+ group('Skills to practise',links.skills.slice(0,4).map(c=>link(c.title,c.level+' · Competency',()=>atlasDetail(c))));
+ group('Builds on',links.before.slice(0,4).map(c=>link(c.title,c.level+' · Prerequisite skill',()=>atlasDetail(c))));
+ group('Prepares you for',links.after.slice(0,4).map(c=>link(c.title,c.level+' · Follow-on skill',()=>atlasDetail(c))));
+ group('Practice in context',[link('Read & write','Unit passage',()=>openReader(u)),link('Real-life mission','Conversation and sentence building',()=>{unitTab='practice';openUnit(u)})]);
+ group('Related units',links.related.slice(0,3).map(({unit,shared,theme})=>link(unit.title,
+  unit.level+' · '+(shared.length?shared.length+' shared grammar patterns':'Shared vocabulary topic'),
+  ()=>{state.level=unit.level;save();openUnit(unit)})));
+ add(panel,grid,btn('Open full learning network',()=>networkExplorer('resource','unit:'+u.id),'network-shortcut'));
+ return panel;
+}
+function grammarConnections(id){
+ const links=curriculumConnections().forGrammar(id);
+ if(!links.units.length&&!links.skills.length)return null;
+ const open=fn=>{document.querySelectorAll('dialog.grammar-dialog[open]').forEach(d=>d.close());fn()};
+ return add(el('section','','connected-study'),el('h3','Use this rule in context'),
+  add(el('div','','connected-study-grid'),...links.units.slice(0,4).map(u=>btn(u.level+' · '+u.title,()=>open(()=>{state.level=u.level;save();openUnit(u)}),'connected-study-link')),
+   ...links.skills.slice(0,3).map(c=>btn(c.level+' · '+c.title,()=>open(()=>atlasDetail(c)),'connected-study-link'))));
+}
+function coursePathCard(u,index,plan=pathway(u)){
+ const s=unitStats(u),tile=el('article','','pathway-card');
  add(tile,add(el('div','','pathway-card-top'),el('span',String(index+1).padStart(2,'0'),'pathway-number'),el('span',u.level,'level-chip')),
-  el('h3',u.title),note(u.goal),el('span',pathwayLabels[pathway(u).status],'path-status'),progressBar(s.percent,u.title+' progress'),el('small',s.correct+' / '+s.total+' correct','st-note'),
-  add(el('div','','pathway-tags'),el('span',net.words.length+' linked words'),el('span',(u.grammar||[]).length+' grammar rules')),
+  el('h3',u.title),note(u.goal),el('span',pathwayLabels[plan.status],'path-status'),progressBar(s.percent,u.title+' progress'),el('small',s.correct+' / '+s.total+' correct','st-note'),
+  add(el('div','','pathway-tags'),el('span',u.phrases.length+' example phrases'),el('span',(u.grammar||[]).length+' grammar rules')),
   row(btn(u.title,()=>openUnit(u),'primary'),btn('Connections',()=>networkExplorer('resource','unit:'+u.id),'subtle-button')));
  return tile;
 }
@@ -482,7 +530,7 @@ function course(){
  const plans=items.map(u=>({u,plan:pathway(u)}));
  const next=(plans.find(p=>p.plan.status==='review')||plans.find(p=>p.plan.status==='active')||plans.find(p=>p.plan.status==='new')||plans[0]).u;
  const cards=el('div','','pathway-cards'),filters=el('div','','path-filters'),filterButtons=[];
- function drawCards(){const visible=StudioPathway.filter(plans,courseFilter);cards.replaceChildren(...visible.map(p=>coursePathCard(p.u,items.indexOf(p.u))));
+ function drawCards(){const visible=StudioPathway.filter(plans,courseFilter);cards.replaceChildren(...visible.map(p=>coursePathCard(p.u,items.indexOf(p.u),p.plan)));
   if(!visible.length)cards.append(note('No units match this filter. Choose All units to see the full pathway.'));
   filterButtons.forEach(([mode,b])=>b.setAttribute('aria-pressed',String(mode===courseFilter)));
  }
@@ -632,13 +680,13 @@ function unitDetail(u){
  const choose=qs=>StudioCourse.practiceOrder(qs,state),selected=qs=>quiz(shuffle(qs),{title:u.title,onDone:returnTo});
  const pane=()=>el('div','','study-pane');
  const overview=pane(),phrases=pane(),practice=pane(),read=pane(),grammar=pane(),connections=pane();
- add(overview,pathwayPanel(u),add(el('section','','guided-launch'),add(el('div'),el('span','GUIDED LEARNING','section-label'),
+ add(overview,pathwayPanel(u),connectedStudyPanel(u),add(el('section','','guided-launch'),add(el('div'),el('span','GUIDED LEARNING','section-label'),
   el('h2','Learn this unit step by step'),note('Explore examples, recall the forms, apply them and review.')),
   btn('Start guided lesson',()=>guidedLesson(u),'primary')),
   card(el('h2','Your unit progress'),el('div',s.correct+' / '+s.total+' correct','unit-counter'),progressBar(s.percent,'Unit progress'),
    row(btn('Start mixed practice',()=>selected([...choose(u.questions).slice(0,6),...choose(gqs).slice(0,4)]),'primary'),btn('Practice all',()=>selected([...u.questions,...gqs])))),
   unitDirector(u,[...u.questions,...gqs,...StudioCoach.forUnit(u.id)]),
-  atlasLinks(atlasGraph.linkedCompetencies('unit:'+u.id),'Skills in this situation'),
+  atlasLinks(curriculumConnections().forUnit(u.id).skills,'Skills in this situation'),
   networkStrip('Explore this unit’s connections','Vocabulary and rules found in this unit and its examples.',
    [btn('Open learning network',()=>networkExplorer('resource','unit:'+u.id),'network-shortcut')]));
  add(phrases,el('h2','Learn useful phrases'));
@@ -1821,7 +1869,7 @@ function openAtlasResource(node){
  else if(node.type==='lesson'){const m=StudioExtension.find(node.ref)||StudioExtension.modules.find(x=>x.id===node.ref);if(m?.writing)openExtension(m);else{readerUnit=node.ref;go('Reader')}}
  else if(node.type==='grammar'){
   const q=resolveQuestion('Grammatik',node.id),d=el('dialog','','grammar-dialog');if(!q)return;
-  add(d,row(el('h2',node.title),btn('Close',()=>d.close())),note(StudioReview.explanations[Number(node.id.slice(5))]||''),el('p',node.rule),sentenceText(node.example,'st-output'),grammarVisual(GrammarStudio.chapters.find(g=>g.id===node.id)),row(btn('Practice rule',()=>{d.close();quiz([q],{title:node.title})},'primary'),btn('Flashcard',()=>{d.close();reviewDeck([cardFromQuestion(q)],node.title)})),atlasLinks(atlasGraph.linkedCompetencies(node.id),'Connected competencies'));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+  add(d,row(el('h2',node.title),btn('Close',()=>d.close())),note(StudioReview.explanations[Number(node.id.slice(5))]||''),el('p',node.rule),sentenceText(node.example,'st-output'),grammarVisual(GrammarStudio.chapters.find(g=>g.id===node.id)),row(btn('Practice rule',()=>{d.close();quiz([q],{title:node.title})},'primary'),btn('Flashcard',()=>{d.close();reviewDeck([cardFromQuestion(q)],node.title)})),atlasLinks(curriculumConnections().forGrammar(node.id).skills,'Connected competencies'),grammarConnections(node.id));d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
  }
  else if(node.type==='competency')atlasDetail(node);
 }
