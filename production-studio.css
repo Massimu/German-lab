@@ -1,0 +1,11 @@
+/* Reference comparisons use text labels as well as color. */
+.production-dialog{max-width:min(720px,94vw)}
+.production-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+.production-stat{background:#e8f4ef;border:1px solid #c1ded1;color:#17453d;padding:15px;border-radius:14px;display:grid;gap:6px}
+.production-stat strong{font-size:1.55rem}
+.production-diff{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.production-token{padding:5px 9px;border-radius:8px;font-size:.95rem;background:#edf1f0;color:#25383e}
+.production-token.change,.production-token.missing{background:#d7efe3;color:#144b34;border:1px solid #85b99c}
+.production-token.extra{background:#fae3db;color:#762c1a;border:1px solid #d5a28f}
+.production-hint{margin:10px 0;padding:10px 14px;border:1px solid #b7d9ce;border-radius:12px;background:#edf7f3;color:#214c42}
+.production-dialog select{max-width:100%}

@@ -485,3 +485,17 @@ it on GitHub and reconnect with a new fine-grained token restricted to the priva
 repository with Contents read/write permission. Pairing requires an already
 signed-in device. Without one, use the manual repository and token recovery flow.
 GitHub Pages cannot authenticate a user ID alone or retrieve private credentials.
+
+## Sentence production studio
+
+Open **Practice → Sentence production studio** to translate, repair and
+reorder complete German sentences. The 48 original tasks span A1–C2 and link
+to their grammar lessons. Teaching studio lessons with a matching task also
+open the corresponding focused practice. Sessions use the existing encrypted
+profile, resumable quiz checkpoints, mistake notebook and flashcard scheduler.
+
+The planner prioritizes prior errors and due flashcards, then unseen tasks.
+The offline checker compares against curated reference answers and preserves
+German capitalization and umlauts. Word comparisons are suggestions relative
+to the reference, so valid alternative wording can differ. This is guided
+practice and is not an unrestricted grammar or translation evaluator.

@@ -976,3 +976,27 @@ test('private device pairing roundtrips without exposing credentials',async()=>{
  await assert.rejects(P.create({...c,token:''}),/Invalid/);
  await assert.rejects(P.create({...c,profileId:'invalid'}),/Invalid/);
 });
+test('sentence production covers all levels and links to real grammar topics',()=>{
+ const P=require('./production-studio.js'),S=require('./grammar-syllabus.js'),ids=new Set();
+ for(const l of data.levels){
+  const qs=P.items.filter(q=>q.level===l);assert.equal(qs.length,8);
+  assert.equal(new Set(qs.map(q=>q.type)).size,3);
+  for(const q of qs){assert.ok(!ids.has(q.id));ids.add(q.id);assert.equal(S.find(q.topic)?.level,l);assert.ok(q.hint&&q.prompt&&P.correct(q,q.answer[0]));}
+ }
+});
+test('sentence comparison preserves German capitalization and umlauts',()=>{
+ const P=require('./production-studio.js'),q=P.items.find(x=>x.topic==='a1-neg');
+ assert.ok(P.correct(q,'  Ich habe kein Auto  '));assert.ok(!P.correct(q,'Ich habe kein auto.'));
+ assert.ok(!P.correct(P.items.find(x=>x.topic==='a1-perfect'),'Ich habe Deutsch gelernen.'));
+ const ops=P.diff('Ich sehe der Hund.','Ich sehe den Hund.');
+ assert.ok(ops.some(x=>x.kind==='change'&&x.given==='der'&&x.reference==='den'));
+ assert.ok(P.diff('Ich Hund.','Ich sehe den Hund.').some(x=>x.kind==='missing'));
+ assert.ok(P.diff('Ich sehe den alten Hund.','Ich sehe den Hund.').some(x=>x.kind==='extra'));
+});
+test('production planner prioritizes errors and filters topics and formats',()=>{
+ const P=require('./production-studio.js'),q=P.items.find(x=>x.level==='B1'&&x.type==='repair');
+ const plan=P.plan('B1',[{skill:'Schreiben',id:q.id,ok:false,at:100}],{},{now:200,limit:4});
+ assert.equal(plan[0].q.id,q.id);assert.equal(plan[0].reason,'Previous error');
+ assert.ok(P.plan('B1',[],{},{topic:q.topic,type:q.type}).every(x=>x.q.topic===q.topic&&x.q.type===q.type));
+ assert.equal(P.plan('A1',[],{},{topic:q.topic}).length,0);
+});
