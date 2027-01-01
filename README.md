@@ -525,3 +525,25 @@ unfinished timers are encrypted in the device workspace. Only self-practice
 completion syncs with the profile. The writing and speaking self-checks do not
 count as automatically assessed proficiency. The sentence studio includes
 additional B2–C2 expressions and curated alternative answers.
+
+
+## Topic journey
+
+Course → Browse A1–C2 topics opens 60 original guided topics, arranged by
+level. The scope was informed by the publicly listed topic areas at
+https://easylanguagebooks.com/books/german-from-0-to-c2/ . The lessons,
+examples, listening scenarios, questions and transfer tasks here are original.
+This is a topic-area comparison, not a reproduction of the book or a claim of
+equivalent depth or official CEFR certification.
+
+Each topic connects a rule or practical explanation, contextual example,
+vocabulary, a related interactive reference table, three checked activities
+(including listening), flashcards and a self-assessed production task.
+Listening uses the device's available German speech voice. Draft responses
+remain in the encrypted device workspace. Check results and self-practice
+completion use the existing private progress and sync system. The related
+reference tables link back to these topics.
+
+Run `node topic-journey-test.cjs`, `node tests.cjs` and `node ui-smoke.cjs`
+for data, application and navigation checks. Run `python3 build_app.py`
+after editing app assets to regenerate the verified offline shell.

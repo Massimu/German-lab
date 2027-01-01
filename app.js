@@ -522,6 +522,80 @@ function coursePathCard(u,index,plan=pathway(u)){
   row(btn(u.title,()=>openUnit(u),'primary'),btn('Connections',()=>networkExplorer('resource','unit:'+u.id),'subtle-button')));
  return tile;
 }
+// The topic journey complements the core course. It shares the normal quiz,
+// review, vocabulary, chart and private progress systems.
+function journeyEntry(){
+ const topics=StudioJourney.items.filter(t=>t.level===state.level);
+ const stats=topics.map(t=>StudioJourney.progress(t.id,state.events));
+ return add(el('section','','journey-entry'),add(el('div'),el('span','TOPIC JOURNEY','section-label'),
+  el('h2','Explore the complete topic pathway'),
+  note(state.level+' · '+topics.length+' guided topics · '+stats.reduce((n,x)=>n+x.correct,0)+' / '+stats.reduce((n,x)=>n+x.total,0)+' checks correct')),
+  btn('Browse A1–C2 topics',()=>openJourney(state.level),'primary'));
+}
+function openJourney(initial=state.level){
+ const d=el('dialog','','grammar-dialog journey-dialog'),level=el('select'),search=el('input'),grid=el('div','','journey-grid'),summary=note('');
+ level.setAttribute('aria-label','Topic level');search.type='search';search.placeholder='Search topics or vocabulary';search.setAttribute('aria-label','Search topic journey');
+ for(const l of [...StudioJourney.levels,'All levels']){const o=el('option',l);o.value=l;level.append(o)}level.value=initial;
+ let filter='all';
+ const filters=el('div','','st-row'),buttons=[];
+ function draw(){
+  const term=norm(search.value),base=StudioJourney.items.filter(t=>level.value==='All levels'||t.level===level.value);
+  const rows=base.map(t=>({t,p:StudioJourney.progress(t.id,state.events)}));
+  summary.textContent=rows.length+' topics · '+rows.filter(x=>x.p.correct===x.p.total).length+' with both checks correct · '+rows.filter(x=>x.p.practiced).length+' self-practiced';
+  const visible=rows.filter(({t,p})=>(filter==='all'||(filter==='new'?!p.attempted:filter==='review'?p.attempted>p.correct:p.correct===p.total))&&
+   norm([t.title,t.rule,t.level,...t.words.flatMap(w=>[w.de,w.en])].join(' ')).includes(term));
+  grid.replaceChildren();
+  for(const {t,p} of visible){
+   const b=btn('',()=>{d.close();openJourneyLesson(t.id)},'journey-tile');
+   add(b,el('span',t.level+' · '+(p.correct===p.total?'Checks correct':p.attempted?'In progress':'New'),'section-label'),
+    el('strong',t.title),note(p.correct+'/'+p.total+' checks correct'),progressBar(100*p.correct/p.total,t.title+' checks'));grid.append(b);
+  }
+  if(!visible.length)grid.append(note('No topics match. Change the level, search or filter.'));
+  for(const [v,b] of buttons)b.setAttribute('aria-pressed',String(filter===v));
+ }
+ for(const [v,label] of [['all','All topics'],['new','Not started'],['review','Needs review'],['done','Checks correct']]){
+  const b=btn(label,()=>{filter=v;draw()},'subtle-button');buttons.push([v,b]);filters.append(b);
+ }
+ level.onchange=draw;search.oninput=draw;
+ add(d,row(el('h2','Topic journey'),btn('Close',()=>d.close())),note('Original lessons connecting explanations, vocabulary, reference tables and practice.'),
+  row(level,search),filters,summary,grid);
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);draw();d.showModal();
+}
+function openJourneyLesson(id){
+ const t=StudioJourney.find(id);if(!t)return;
+ const d=el('dialog','','grammar-dialog journey-dialog'),p=StudioJourney.progress(id,state.events);
+ const questions=['check','word','listen'].map(v=>StudioJourney.question(id,v));
+ function practice(){d.close();quiz(questions,{title:t.title,onDone:()=>openJourneyLesson(id)})}
+ function cards(){d.close();reviewDeck(questions.map(cardFromQuestion),t.title,{ordered:true,onDone:()=>openJourneyLesson(id)})}
+ const draftId='journey-transfer:'+id,draft=loadDraft(draftId),writing=el('textarea'),status=note(''),model=el('details');
+ writing.value=draft.text;writing.placeholder='Write your response in German';writing.maxLength=5000;writing.lang='de';
+ writing.setAttribute('aria-label','Your practice response');
+ writing.oninput=()=>{saveDraft(draftId,writing.value);status.textContent=sessionProfile?'Draft saved on this device.':'Sign in to save this draft.'};
+ add(model,el('summary','Compare with the example'),el('p',t.example,'st-output'),note('Check whether your response meets the task. This example is one possible form.'));
+ const transfer=add(el('section','','journey-section'),el('h3','Use it yourself'),note(t.task),writing,model,status,
+  btn(p.practiced?'Practice already recorded':'Mark self-practice complete',async()=>{
+   if(!writing.value.trim()){status.textContent='Write a response first.';return}
+   saveDraft(draftId,writing.value);
+   const ok=await event('Schreibjournal',draftId,true,'Self-assessed topic practice','self-practice');
+   status.textContent=ok?'Self-practice recorded. This is not a graded result.':'Could not save progress.';
+  },'subtle-button'));
+ const vocab=add(el('section','','journey-section'),el('h3','Connected vocabulary'));
+ for(const w of t.words){
+  const found=studyWords().find(x=>norm(x.de)===norm(w.de));
+  vocab.append(add(el('div','','journey-word'),add(el('div'),el('strong',w.de),note(w.en)),
+   row(btn('Listen',()=>speakWord(w.de),'subtle-button'),btn('Save word',()=>saveStudyText(w.de,w.en),'subtle-button'),
+    found?btn('Word details',()=>{d.close();wordDetail(found)},'subtle-button'):null)));
+ }
+ const example=add(el('section','','teach-example'),el('span','IN CONTEXT','section-label'),el('strong',t.example,'teach-sentence'),
+  row(btn('Listen to example',()=>speakWord(t.example),'subtle-button'),btn('Explore words',()=>translateSelection(t.example),'subtle-button')));
+ add(d,row(btn('← Topic list',()=>{d.close();openJourney(t.level)},'subtle-button'),btn('Close',()=>d.close())),
+  add(el('header','','teach-hero'),add(el('div'),el('span',t.level+' · GUIDED TOPIC','teach-kicker'),el('h2',t.title),note(t.rule))),
+  example,t.usageNote?add(el('aside','','teach-example'),el('strong','Usage note'),note(t.usageNote)):null,row(btn('Practice three checks',practice,'primary'),btn('Flip cards',cards,'subtle-button')),
+  note(p.correct+'/'+p.total+' checks correct · '+(p.practiced?'Self-practice recorded':'Self-practice pending')),
+  btn('Open related grammar table',()=>{d.close();openLabChart(t.chartRef)},'subtle-button'),vocab,transfer);
+ d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal();
+}
+
 function course(){
  const u=StudioCourse.units.find(x=>x.id===selectedUnit);
  if(u){unitDetail(u);return}
@@ -542,7 +616,7 @@ function course(){
   el('h1',state.level+' learning journey'),note(StudioCourse.descriptions[DATA.levels.indexOf(state.level)]),
   progressBar(Math.round(100*correct/Math.max(1,total)),'Course progress'),el('small',correct+' / '+total+' exercises correct','st-note')),
   btn('Continue learning',()=>openUnit(next),'path-primary'));
- add(body,hero,levelRail(),
+ add(body,hero,levelRail(),journeyEntry(),
   add(el('section','','workspace-section'),add(el('div','','workspace-section-head'),add(el('div'),el('span','CORE UNITS','section-label'),el('h2','Your course pathway')),
    btn('Knowledge map',()=>go('Wissen'),'text-action')),
    filters,cards),
@@ -1347,6 +1421,7 @@ function wordCard(w){return {skill:'Wort',id:w.id,front:wordName(w),back:w.en,ex
 function readQuestion(r){return {skill:'Lesen',id:r.id,prompt:r.text+'\n'+r.question,answer:r.answer,choices:shuffle(r.choices),hint:r.answer}}
 function cardFromQuestion(q){return {...q,front:q.kind==='dialog'?q.partner+': '+q.prompt+'\nGoal: '+q.goal:q.kind==='order'?'Build the German sentence:\n'+q.prompt:q.kind==='passage'&&q.mode==='read'?q.passage+'\n\n'+q.prompt:q.prompt,back:Array.isArray(q.answer)?q.answer[0]:q.answer,extra:q.hint,color:cardColor(q)}}
 function resolveQuestion(skill,id){
+ const journey=StudioJourney.resolve(skill,id);if(journey)return journey;
  const production=skill==='Schreiben'?StudioProduction.find(id):null;if(production)return production;
  const diagnostic=StudioAssessment.question(skill,id);if(diagnostic)return diagnostic;
  const mission=StudioMissions.resolve(skill,id);if(mission)return mission;
@@ -1583,6 +1658,8 @@ function openLabChart(id){
   row(...StudioGrammarLab.charts.filter(x=>x.topic===c.topic&&x.id!==id&&x.level===c.level).slice(0,8)
    .map(x=>btn(x.title,()=>{d.close();openLabChart(x.id)},'lab-link'))),
   row(btn('Course pathway',()=>{d.close();go('Course')},'network-shortcut'),btn('Word explorer',()=>{d.close();go('Wörter')},'network-shortcut')));
+ const journeyTopics=StudioJourney.items.filter(x=>x.chartRef===c.id);
+ if(journeyTopics.length)add(related,el('h3','Connected topic lessons'),...journeyTopics.map(x=>btn(x.title,()=>{d.close();openJourneyLesson(x.id)},'lab-link')));
  const syllabusTopics=StudioSyllabus.items.filter(x=>x.chartRef===c.id);
  if(syllabusTopics.length)add(related,el('h3','Syllabus lessons'),
   ...syllabusTopics.map(x=>btn(x.title,()=>{d.close();openSyllabus(x.id)},'lab-link')));
@@ -2735,7 +2812,7 @@ function quiz(qs,options={}){
    add(body,add(el('section','','session-result'),el('span','Session complete','section-label'),el('h1',score+' / '+qs.length),note('Correct answers · progress saved'),progressBar(Math.round(score/qs.length*100),'Session accuracy'),results,row(btn('Done',finish,'primary'),missed.length?btn('Retry missed answers',()=>quiz(missed,options)):null)),missed.length?card(el('h2','Review what you missed'),...missed.map(q=>add(el('div','','result-mistake'),el('strong',q.prompt+(q.goal?'\nGoal: '+q.goal:''),'st-output'),note('Reference: '+(Array.isArray(q.answer)?q.answer[0]:q.answer))))):null);
    return;
   }
-  const q=qs[i],answers=Array.isArray(q.answer)?q.answer:[q.answer];let value='',checked=false;
+  const q=qs[i],answers=Array.isArray(q.answer)?q.answer:[q.answer],isJourney=!!StudioJourney.resolve(q.skill,q.id);let value='',checked=false;
   const passagePanel=q.kind==='passage'&&q.mode==='read'?add(el('details','','quiz-passage'),el('summary',q.title),el('p',q.passage,'reader-passage')):null;
   if(passagePanel)passagePanel.open=true;
   const choices=q.choices?shuffle(q.choices):null,isOrder=q.kind==='order';
@@ -2751,7 +2828,7 @@ function quiz(qs,options={}){
   const reveal=btn('Show answer',()=>submit(true),'subtle-button');
   async function submit(revealed){
    if(checked||(!revealed&&!value.trim()))return;
-   checked=true;const isAtlas=!!StudioAtlas.find(q.id),isMastery=!!StudioGrammarMastery.resolve(q.id),ok=!revealed&&(q.production?StudioProduction.correct(q,value):isMastery?StudioGrammarMastery.correct(q,value):isAtlas?StudioAtlas.correct(q,value):answers.some(a=>norm(a)===norm(value)));
+   checked=true;const isAtlas=!!StudioAtlas.find(q.id),isMastery=!!StudioGrammarMastery.resolve(q.id),ok=!revealed&&(isJourney?StudioJourney.correct(q,value):q.production?StudioProduction.correct(q,value):isMastery?StudioGrammarMastery.correct(q,value):isAtlas?StudioAtlas.correct(q,value):answers.some(a=>norm(a)===norm(value)));
    if(ok)score++;else missed.push(q);
    check.disabled=true;reveal.disabled=true;
    const saved=await event(q.skill,q.id,ok,q.hint||answers[0]);
@@ -2765,7 +2842,7 @@ function quiz(qs,options={}){
    if(q.reference&&!q.production&&!ok&&!revealed){
     add(feedback,note('A different German phrasing may also be correct. The offline exercise checks this reference answer; ask the local tutor if you want feedback on alternatives.'));
    }
-   for(const [b,c] of choiceButtons){b.disabled=true;if(isAtlas?StudioAtlas.correct(q,c):answers.some(a=>norm(a)===norm(c)))b.classList.add('correct-choice');else if(c===value)b.classList.add('wrong-choice')}
+   for(const [b,c] of choiceButtons){b.disabled=true;if(isJourney?StudioJourney.correct(q,c):isAtlas?StudioAtlas.correct(q,c):answers.some(a=>norm(a)===norm(c)))b.classList.add('correct-choice');else if(c===value)b.classList.add('wrong-choice')}
    if(input)input.disabled=true;lockOrder();
    check.hidden=true;reveal.hidden=true;next.hidden=false;support.hidden=false;
    support.append(...atlasGraph.forQuestion(q).slice(0,2).map(n=>btn('Study: '+n.title,()=>atlasDetail(n),'subtle-button')),btn('Review as flashcard',()=>reviewDeck([cardFromQuestion(q)],'Question review')),btn('✦ Explain my answer',()=>answerTutor(q,value,ok,revealed),'ai-action'));

@@ -41,3 +41,16 @@
 .syllabus-card small{line-height:1.45}
 .teach-model a{color:var(--accent-dark);text-decoration:underline;text-underline-offset:3px}
 @media(max-width:560px){.syllabus-summary{gap:5px}.syllabus-summary>div{padding:9px}.syllabus-summary small{font-size:.72rem}}
+/* Topic journey cards keep text contrast on both small and wide screens. */
+.journey-entry,.journey-section{display:grid;gap:12px;padding:clamp(16px,2.5vw,26px);border:1px solid var(--line);border-radius:18px;background:#fff;color:var(--ink)}
+.journey-entry{background:#e8f4ee;border-color:#c7dfd1;grid-template-columns:1fr auto;align-items:center}
+.journey-dialog{max-width:min(900px,94vw);width:100%;max-height:90dvh;overflow:auto}
+.journey-dialog[open]{display:grid;gap:16px}
+.journey-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}
+.journey-tile{display:grid;gap:8px;align-content:start;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px}
+.journey-tile:hover,.journey-tile:focus-visible{border-color:var(--accent-dark);background:#eff7f2}
+.journey-tile strong{font-size:1.04rem}
+.journey-word{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.journey-section textarea{width:100%;min-height:100px}
+.journey-dialog .teach-hero h2{color:#fff}
+@media(max-width:600px){.journey-entry{grid-template-columns:1fr}.journey-dialog{max-width:96vw;padding:14px}.journey-word .st-row{flex-wrap:wrap}}
